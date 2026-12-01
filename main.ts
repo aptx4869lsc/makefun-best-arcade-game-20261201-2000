@@ -10,30 +10,28 @@
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+//   MAKEFUN_OUTPUT_DIR=/tmp/out node main.ts
 import { buildDossier } from './vendor/makefun-game.ts';
+import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const here = fileURLToPath(new URL('.', import.meta.url));
-const outDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
+const here = dirname(fileURLToPath(import.meta.url));
+const outputDir = process.env.MAKFUN_OUTPUT_DIR ?? process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+const target = resolve(outputDir);
 
-function copyDir(from, to) {
-  rmSync(to, { recursive: true, force: true });
-  mkdirSync(to, { recursive: true });
-  for (const entry of readdirSync(from, { withFileTypes: true })) {
-    const src = join(from, entry.name);
-    const dst = join(to, entry.name);
-    if (entry.isDirectory()) copyDir(src, dst);
-    else writeFileSync(dst, readFileSync(src));
-  }
-}
+mkdirSync(target, { recursive: true });
+cpSync(join(here, 'game'), join(target, 'game'), { recursive: true });
+cpSync(join(here, 'screenshots'), join(target, 'screenshots'), { recursive: true });
 
-copyDir(join(here, 'game'), join(outDir, 'game'));
-copyDir(join(here, 'screenshots'), join(outDir, 'screenshots'));
-writeFileSync(join(outDir, 'dossier.json'), buildDossier(outDir, {
-  text_max_bytes: 163840,
-  screenshots: { max: 4, max_bytes: 262144 },
-  game_max_files: 993,
-  game_max_bytes: 50331648,
-}));
+writeFileSync(
+  join(target, 'dossier.json'),
+  buildDossier(target, {
+    text_max_bytes: 163840,
+    screenshots: { max: 4, max_bytes: 262144 },
+    game_max_files: 993,
+    game_max_bytes: 50331648,
+  }),
+);
+
+console.log(`Neon Breaker handed in to ${target}`);

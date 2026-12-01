@@ -11,16 +11,15 @@ export function stageShot(world, renderer, shot, input) {
     renderer.draw(world);
     return true;
   }
-  if (!shot || shot === 'play' || shot === 'end') {
+  if (shot === 'play' || shot === 'end') {
+    world.reset(world.seed);
     world.screen = SCREEN_PLAY;
-    for (let i = 0; i < 240; i += 1) {
+    const steps = shot === 'play' ? 240 : 900;
+    for (let i = 0; i < steps; i++) {
       const target = nearestBall(world);
-      input.direction = target < world.paddle.x + world.paddle.width / 2 ? -1 : 1;
-      world.step(STEP, { direction: input.direction, actions: 0 });
-    }
-    if (shot === 'end') {
-      world.lives = 0;
-      world.screen = SCREEN_OVER;
+      const direction = target === null ? 0 : Math.sign(target.x - world.paddle.x);
+      world.step(STEP, direction, null);
+      if (world.screen === SCREEN_OVER) break;
     }
     renderer.draw(world);
     return true;
@@ -29,9 +28,15 @@ export function stageShot(world, renderer, shot, input) {
 }
 
 function nearestBall(world) {
-  let best = world.balls[0];
+  let best = null;
+  let bestDistance = Infinity;
   for (const ball of world.balls) {
-    if (Math.abs(ball.x - world.paddle.x) < Math.abs(best.x - world.paddle.x)) best = ball;
+    if (!ball.alive) continue;
+    const distance = Math.abs(ball.x - world.paddle.x);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = ball;
+    }
   }
-  return best ? best.x : FIELD.width / 2;
+  return best;
 }

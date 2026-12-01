@@ -10,43 +10,66 @@ const RIGHT = new Set(['ArrowRight', 'KeyD']);
 const CONFIRM = new Set(['Space', 'Enter']);
 const PAUSE = new Set(['KeyP', 'Escape']);
 
-/** @typedef {{ direction: number, takeActions: () => number }} Input */
+const KEY_TO_ACTION = new Map();
+for (const code of CONFIRM) KEY_TO_ACTION.set(code, ACTION_CONFIRM);
+for (const code of PAUSE) KEY_TO_ACTION.set(code, ACTION_PAUSE);
 
-/**
- * @param {HTMLCanvasElement} canvas
- * @returns {Input}
- */
-export function createInput(canvas) {
-  const state = { direction: 0, actions: 0 };
+export function createInput(target) {
+  const state = {
+    direction: 0,
+    actions: 0,
+    pointerX: null,
+  };
 
-  function press(code, down) {
-    if (LEFT.has(code)) state.direction = down ? -1 : (RIGHT.has(code) ? 1 : state.direction);
-    else if (RIGHT.has(code)) state.direction = down ? 1 : (LEFT.has(code) ? -1 : state.direction);
-    if (down) {
-      if (CONFIRM.has(code)) state.actions |= ACTION_CONFIRM;
-      if (PAUSE.has(code)) state.actions |= ACTION_PAUSE;
+  const onKeyDown = (event) => {
+    if (LEFT.has(event.code)) state.direction = -1;
+    else if (RIGHT.has(event.code)) state.direction = 1;
+    const action = KEY_TO_ACTION.get(event.code);
+    if (action) {
+      state.actions |= action;
+      event.preventDefault();
     }
-  }
+  };
 
-  window.addEventListener('keydown', (e) => {
-    if (e.repeat) return;
-    press(e.code, true);
-    if (LEFT.has(e.code) || RIGHT.has(e.code) || CONFIRM.has(e.code)) e.preventDefault();
-  });
-  window.addEventListener('keyup', (e) => press(e.code, false));
+  const onKeyUp = (event) => {
+    if (LEFT.has(event.code) || RIGHT.has(event.code)) state.direction = 0;
+  };
 
-  canvas.addEventListener('pointermove', (e) => {
-    const rect = canvas.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * FIELD_W;
-    const target = Math.max(0, Math.min(FIELD_W - PLAYER_W, x - PLAYER_W / 2));
-    state.pointerTarget = target;
-  });
+  const onPointerMove = (event) => {
+    const rect = target.getBoundingClientRect();
+    state.pointerX = ((event.clientX - rect.left) / rect.width) * FIELD.width;
+  };
+
+  const onPointerDown = (event) => {
+    state.actions |= ACTION_CONFIRM;
+    onPointerMove(event);
+  };
+
+  target.addEventListener('keydown', onKeyDown);
+  target.addEventListener('keyup', onKeyUp);
+  target.addEventListener('pointermove', onPointerMove);
+  target.addEventListener('pointerdown', onPointerDown);
 
   return {
-    get direction() { return state.direction; },
-    takeActions() { const a = state.actions; state.actions = 0; return a; },
+    state,
+    takeActions() {
+      const actions = state.actions;
+      state.actions = 0;
+      return actions;
+    },
+    direction() {
+      return state.direction;
+    },
+    pointerX() {
+      return state.pointerX;
+    },
+    dispose() {
+      target.removeEventListener('keydown', onKeyDown);
+      target.removeEventListener('keyup', onKeyUp);
+      target.removeEventListener('pointermove', onPointerMove);
+      target.removeEventListener('pointerdown', onPointerDown);
+    },
   };
 }
 
-import { FIELD as FIELD_W } from './config.js';
-import { PLAYER as PLAYER_W } from './config.js';
+import { FIELD } from './config.js';

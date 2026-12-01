@@ -10,87 +10,91 @@ export const SCREEN_OVER = 'over';
 
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
-  let scale = 1;
 
-  function fit() {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    scale = Math.min(w / FIELD.width, h / FIELD.height);
-    canvas.width = Math.round(FIELD.width * scale);
-    canvas.height = Math.round(FIELD.height * scale);
+  function scale() {
+    const scaleX = canvas.width / FIELD.width;
+    const scaleY = canvas.height / FIELD.height;
+    const scale = Math.min(scaleX, scaleY);
+    const offsetX = (canvas.width - FIELD.width * scale) / 2;
+    const offsetY = (canvas.height - FIELD.height * scale) / 2;
+    return { scale, offsetX, offsetY };
   }
 
-  window.addEventListener('resize', fit);
-  fit();
-
-  function text(str, x, y, color, size) {
-    ctx.fillStyle = color;
-    ctx.font = (size || FONT);
-    ctx.textAlign = 'center';
-    ctx.fillText(str, x, y);
+  function clear() {
+    const { scale, offsetX, offsetY } = scale();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = PALETTE.background;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(scale, 0, 0, scale, offsetX, offsetY);
+    ctx.fillStyle = PALETTE.field;
+    ctx.fillRect(0, 0, FIELD.width, FIELD.height);
   }
 
   function drawHud(world) {
-    text(String(world.score).padStart(6, '0'), FIELD.width / 2, 40, PALETTE.text);
-    text('LIVES ' + world.lives, 24, 40, PALETTE.danger, 'bold 18px monospace');
-    text('WAVE ' + world.level, FIELD.width - 24, 40, PALETTE.dim, 'bold 18px monospace');
+    ctx.fillStyle = PALETTE.text;
+    ctx.font = FONT;
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'left';
+    ctx.fillText(`SCORE ${world.score}`, 24, 24);
+    ctx.textAlign = 'right';
+    ctx.fillText(`LEVEL ${world.level}`, FIELD.width - 24, 24);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = PALETTE.danger;
+    ctx.fillText(`LIVES ${world.lives}`, 24, FIELD.height - 40);
   }
 
   function drawPaddle(world) {
-    const p = world.paddle;
+    const { x, y } = world.paddle;
     ctx.fillStyle = PLAYER.color;
-    ctx.fillRect(p.x, p.y, p.width, p.height);
+    ctx.fillRect(x - PLAYER.width / 2, y, PLAYER.width, PLAYER.height);
   }
 
   function drawBricks(world) {
     for (const brick of world.bricks) {
-      if (brick.dead) continue;
+      if (!brick.alive) continue;
       ctx.fillStyle = brick.color;
       ctx.fillRect(brick.x, brick.y, brick.width, brick.height);
     }
   }
 
   function drawBalls(world) {
+    ctx.fillStyle = BALL.color;
     for (const ball of world.balls) {
+      if (!ball.alive) continue;
       ctx.beginPath();
-      ctx.fillStyle = BALL.color;
       ctx.arc(ball.x, ball.y, BALL.radius, 0, Math.PI * 2);
       ctx.fill();
     }
   }
 
   function drawPanel(title, lines) {
-    ctx.fillStyle = 'rgba(5,6,15,0.82)';
+    ctx.fillStyle = 'rgba(5, 6, 15, 0.78)';
     ctx.fillRect(0, 0, FIELD.width, FIELD.height);
-    text(title, FIELD.width / 2, 250, PALETTE.text, 'bold 64px "Segoe UI", Arial, sans-serif');
+    ctx.textAlign = 'center';
+    ctx.fillStyle = PALETTE.text;
+    ctx.font = 'bold 64px monospace';
+    ctx.fillText(title, FIELD.width / 2, 220);
+    ctx.font = FONT;
+    ctx.fillStyle = PALETTE.dim;
     for (let i = 0; i < lines.length; i++) {
-      text(lines[i], FIELD.width / 2, 330 + i * 40, PALETTE.dim, 'bold 24px "Segoe UI", Arial, sans-serif');
+      ctx.fillText(lines[i], FIELD.width / 2, 340 + i * 44);
     }
   }
 
   function draw(world) {
-    ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    ctx.fillStyle = PALETTE.backdrop;
-    ctx.fillRect(0, 0, FIELD.width, FIELD.height);
-    ctx.fillStyle = PALETTE.field;
-    ctx.fillRect(0, FIELD.groundY, FIELD.width, FIELD.height - FIELD.groundY);
-
+    clear();
     if (world.screen === SCREEN_TITLE) {
-      drawPanel('NEON BREAKER', ['Move: arrows or A/D', 'Serve: Space', 'Pause: P']);
+      drawPanel('NEON BREAKER', ['MOVE WITH ARROWS OR MOUSE', 'PRESS SPACE TO START']);
       return;
     }
-    if (world.screen === SCREEN_PAUSED) {
-      drawPanel('PAUSED', ['Press P to resume']);
-      return;
-    }
-
+    drawHud(world);
     drawBricks(world);
     drawPaddle(world);
     drawBalls(world);
-    drawHud(world);
-
-    if (world.screen === SCREEN_OVER) {
-      drawPanel('GAME OVER', ['Final score ' + world.score, 'Wave reached ' + world.level, 'Press Space to retry']);
+    if (world.screen === SCREEN_PAUSED) {
+      drawPanel('PAUSED', ['PRESS P TO RESUME']);
+    } else if (world.screen === SCREEN_OVER) {
+      drawPanel('GAME OVER', [`FINAL SCORE ${world.score}`, 'PRESS SPACE TO RESTART']);
     }
   }
 
