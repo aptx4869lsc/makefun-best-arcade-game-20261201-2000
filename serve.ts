@@ -12,7 +12,7 @@ const args = process.argv.slice(2);
 const portIndex = args.indexOf('--port');
 const port = portIndex >= 0 ? Number(args[portIndex + 1]) : 8080;
 
-const MIME = {
+const types = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
@@ -22,7 +22,6 @@ const MIME = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.svg': 'image/svg+xml',
-  '.ico': 'image/x-icon',
 };
 
 createServer((request, response) => {
@@ -33,13 +32,14 @@ createServer((request, response) => {
     return;
   }
   try {
-    const stat = statSync(filePath);
-    if (!stat.isFile()) throw new Error('not a file');
-    response.writeHead(200, { 'Content-Type': MIME[extname(filePath)] || 'application/octet-stream' });
+    const stats = statSync(filePath);
+    if (!stats.isFile()) {
+      response.writeHead(404).end('not found');
+      return;
+    }
+    response.writeHead(200, { 'content-type': types[extname(filePath)] || 'application/octet-stream' });
     createReadStream(filePath).pipe(response);
   } catch {
     response.writeHead(404).end('not found');
   }
-}).listen(port, () => {
-  console.log(`Neon Breaker served at http://localhost:${port}`);
-});
+}).listen(port);

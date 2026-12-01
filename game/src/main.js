@@ -12,15 +12,14 @@ import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE }
 import { stageShot } from './shots.js';
 
 const canvas = document.getElementById('game');
-const renderer = createRenderer(canvas);
-const query = new URLSearchParams(window.location.search);
-const seed = Number.parseInt(query.get('seed') || '1', 10);
-const random = createRandom(seed);
-const world = createWorld(random);
-const input = createInput(window);
+const status = document.getElementById('status');
+const params = new URLSearchParams(location.search);
+const seed = Number(params.get('seed') || 1);
+const shot = params.get('shot');
 
-let last = performance.now();
-let accumulator = 0;
+const renderer = createRenderer(canvas);
+const input = createInput(window);
+const world = createWorld(createRandom(seed));
 
 function resize() {
   const scale = Math.min(window.innerWidth / FIELD.width, window.innerHeight / FIELD.height);
@@ -31,26 +30,24 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
+let last = performance.now();
+let accumulator = 0;
+
 function frame(now) {
-  const actions = input.takeActions();
-  if (actions & ACTION_PAUSE) world.togglePause();
-  if (actions & ACTION_CONFIRM) world.confirm();
-
-  if (query.has('shot')) {
-    if (stageShot(world, renderer, query.get('shot'), input)) {
-      window.__shotReady = true;
-      return;
-    }
-  }
-
-  accumulator += Math.min((now - last) / 1000, 0.25);
+  const delta = Math.min((now - last) / 1000, 0.25);
   last = now;
+  accumulator += delta;
   while (accumulator >= STEP) {
-    world.step(input, renderer);
+    world.step(input.dir(), input.takeActions());
     accumulator -= STEP;
   }
   renderer.draw(world);
+  status.textContent = `${world.screen} ${world.score} ${world.lives} ${world.level}`;
   requestAnimationFrame(frame);
 }
 
-requestAnimationFrame(frame);
+if (shot && stageShot(world, renderer, shot, input)) {
+  window.__shotReady = true;
+} else {
+  requestAnimationFrame(frame);
+}

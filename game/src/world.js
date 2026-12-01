@@ -11,7 +11,7 @@ export function createWorld(random) {
   const state = {
     screen: 'title',
     score: 0,
-    lives: LIVES,
+    lives: LIVES.start,
     level: 1,
     paddle: { x: FIELD.width / 2 },
     balls: [],
@@ -19,107 +19,122 @@ export function createWorld(random) {
   };
 
   function buildBricks() {
-    state.bricks = [];
-    const rows = Math.min(LEVEL.startRows + state.level - 1, LEVEL.maxRows);
+    const bricks = [];
     const totalWidth = BRICK.cols * BRICK.width + (BRICK.cols - 1) * BRICK.gap;
-    const left = (FIELD.width - totalWidth) / 2;
-    for (let row = 0; row < rows; row++) {
+    const startX = (FIELD.width - totalWidth) / 2;
+    for (let row = 0; row < BRICK.rows; row++) {
       for (let col = 0; col < BRICK.cols; col++) {
-        state.bricks.push({
-          x: left + col * (BRICK.width + BRICK.gap),
+        bricks.push({
+          x: startX + col * (BRICK.width + BRICK.gap),
           y: BRICK.top + row * (BRICK.height + BRICK.gap),
+          width: BRICK.width,
+          height: BRICK.height,
           color: BRICK.colors[row % BRICK.colors.length],
           alive: true,
         });
       }
     }
+    return bricks;
   }
 
-  function launch() {
+  function launchBall() {
     state.balls = [{
       x: state.paddle.x,
-      y: FIELD.groundY - PLAYER.height - BALL.radius - 2,
-      vx: (random() - 0.5) * 240,
+      y: PLAYER.y - BALL.radius - 2,
+      vx: (random() - 0.5) * 2 * BALL.speed,
       vy: -BALL.speed,
+      stuck: true,
     }];
   }
 
-  function reset() {
+  function startGame() {
+    state.screen = 'play';
     state.score = 0;
-    state.lives = LIVES;
+    state.lives = LIVES.start;
     state.level = 1;
-    state.paddle.x = FIELD.width / 2;
-    state.balls = [];
-    buildBricks();
+    state.bricks = buildBricks();
+    launchBall();
   }
 
-  function confirm() {
-    if (state.screen === 'title' || state.screen === 'over') {
-      reset();
-      state.screen = 'play';
-      launch();
+  function nextLevel() {
+    state.level += 1;
+    state.bricks = buildBricks();
+    launchBall();
+  }
+
+  function loseLife() {
+    state.lives -= 1;
+    if (state.lives <= 0) {
+      state.screen = 'over';
+      return EVENT_LOST;
     }
+    launchBall();
+    return EVENT_LOST;
   }
 
-  function togglePause() {
-    if (state.screen === 'play') state.screen = 'paused';
-    else if (state.screen === 'paused') state.screen = 'play';
+  function collideBricks(ball) {
+    for (const brick of state.bricks) {
+      if (!brick.alive) continue;
+      if (ball.x + BALL.radius < brick.x || ball.x - BALL.radius > brick.x + brick.width) continue;
+      if (ball.y + BALL.radius < brick.y || ball.y - BALL.radius > brick.y + brick.height) continue;
+      brick.alive = false;
+      state.score += 10 * state.level;
+      ball.vy = -ball.vy;
+      return EVENT_BRICK;
+    }
+    return 0;
   }
 
-  function step(input, renderer) {
-    if (state.screen !== 'play') return 0;
-    let events = 0;
+  function step(dir, actions) {
+    if (state.screen === 'title') {
+      if (actions & ACTION_CONFIRM) startGame();
+      return 0;
+    }
+    if (state.screen === 'over') {
+      if (actions & ACTION_CONFIRM) startGame();
+      return 0;
+    }
+    if (state.screen === 'paused') {
+      if (actions & ACTION_PAUSE) state.screen = 'play';
+      return 0;
+    }
+    if (actions & ACTION_PAUSE) {
+      state.screen = 'paused';
+      return 0;
+    }
 
-    if (input.left) state.paddle.x -= PLAYER.speed * STEP;
-    if (input.right) state.paddle.x += PLAYER.speed * STEP;
+    state.paddle.x += dir * PLAYER.speed * STEP;
     state.paddle.x = Math.max(PLAYER.width / 2, Math.min(FIELD.width - PLAYER.width / 2, state.paddle.x));
 
     for (const ball of state.balls) {
+      if (ball.stuck) {
+        ball.x = state.paddle.x;
+        if (actions & ACTION_CONFIRM) ball.stuck = false;
+        continue;
+      }
       ball.x += ball.vx * STEP;
       ball.y += ball.vy * STEP;
-      if (ball.x < BALL.radius || ball.x > FIELD.width - BALL.radius) ball.vx *= -1;
-      if (ball.y < BALL.radius) ball.vy *= -1;
 
-      const paddleTop = FIELD.groundY - PLAYER.height;
-      if (ball.y + BALL.radius >= paddleTop && ball.y < FIELD.groundY && Math.abs(ball.x - state.paddle.x) < PLAYER.width / 2 + BALL.radius) {
+      if (ball.x < BALL.radius) { ball.x = BALL.radius; ball.vx = -ball.vx; }
+      if (ball.x > FIELD.width - BALL.radius) { ball.x = FIELD.width - BALL.radius; ball.vx = -ball.vx; }
+      if (ball.y < BALL.radius) { ball.y = BALL.radius; ball.vy = -ball.vy; }
+
+      if (ball.y + BALL.radius >= PLAYER.y && ball.y + BALL.radius <= PLAYER.y + PLAYER.height + 8 &&
+          ball.x >= state.paddle.x - PLAYER.width / 2 && ball.x <= state.paddle.x + PLAYER.width / 2) {
+        ball.y = PLAYER.y - BALL.radius;
         ball.vy = -Math.abs(ball.vy);
-        ball.y = paddleTop - BALL.radius;
+        const offset = (ball.x - state.paddle.x) / (PLAYER.width / 2);
+        ball.vx = offset * BALL.speed;
       }
 
-      for (const brick of state.bricks) {
-        if (!brick.alive) continue;
-        if (ball.x + BALL.radius > brick.x && ball.x - BALL.radius < brick.x + BRICK.width &&
-            ball.y + BALL.radius > brick.y && ball.y - BALL.radius < brick.y + BRICK.height) {
-          brick.alive = false;
-          ball.vy *= -1;
-          state.score += 10 * state.level;
-          events |= EVENT_BRICK;
-          break;
-        }
-      }
+      collideBricks(ball);
 
-      if (ball.y > FIELD.height + BALL.radius) events |= EVENT_LOST;
+      if (ball.y > FIELD.height) return loseLife();
     }
 
-    state.balls = state.balls.filter(ball => ball.y <= FIELD.height + BALL.radius);
-    if (state.balls.length === 0) {
-      state.lives -= 1;
-      if (state.lives <= 0) {
-        state.screen = 'over';
-      } else {
-        launch();
-      }
-    }
-
-    if (state.bricks.every(brick => !brick.alive)) {
-      state.level += 1;
-      buildBricks();
-      launch();
-      events |= EVENT_LEVEL;
-    }
-
-    return events;
+    if (state.bricks.every((brick) => !brick.alive)) nextLevel();
+    return 0;
   }
 
-  return { get screen() { return state.screen; }, set screen(value) { state.screen = value; }, get score() { return state.score; }, get lives() { return state.lives; }, set lives(value) { state.lives = value; }, get level() { return state.level; }, get paddle() { return state.paddle; }, get balls() { return state.balls; }, get bricks() { return state.bricks; }, launch, confirm, togglePause, step };
+  return { ...state, step };
 }
