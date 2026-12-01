@@ -10,35 +10,40 @@ export const PLAYER = {
   width: 96,
   height: 22,
   speed: 620,
-  maxBalls: 3,
+  color: '#3df2ff',
 };
 
-export const BALL = { radius: 9, speed: 520, maxSpeed: 900 };
+export const BALL = {
+  radius: 9,
+  speed: 430,
+  color: '#ffffff',
+};
 
 export const BRICK = {
-  rows: 6,
+  rows: 5,
   cols: 11,
   width: 96,
   height: 30,
   gap: 8,
   top: 96,
-  side: 56,
+  colors: ['#ff2e88', '#ff8a2e', '#ffe23d', '#3dff7a', '#3df2ff'],
 };
 
-export const LIVES = 3;
-export const LEVEL = { startSpeed: 520, speedStep: 26, maxLevel: 99 };
+export const LEVEL = {
+  startRows: 3,
+  speedGain: 26,
+  rowsGain: 1,
+};
 
-export const POOL_SIZE = 64;
+export const LIVES = { start: 3 };
+
+export const POOL_SIZE = 8;
+
+export const FONT = 'bold 22px "Courier New", monospace';
 
 export const PALETTE = {
   bg: '#05060f',
-  field: '#0a0e1f',
-  wall: '#1b2450',
-  paddle: '#3df0ff',
-  ball: '#ffffff',
-  brick: ['#ff2e88', '#ff7a2e', '#ffe23d', '#3dff8a', '#3df0ff', '#b46bff'],
-  text: '#e8f0ff',
-  danger: '#ff2e88',
+  field: '#0b1024',
+  text: '#eaf6ff',
+  dim: '#7f8bb0',
 };
-
-export const FONT = 'bold 28px "Courier New", monospace';

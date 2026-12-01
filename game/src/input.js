@@ -10,39 +10,39 @@ const RIGHT = new Set(['ArrowRight', 'KeyD']);
 const CONFIRM = new Set(['Space', 'Enter']);
 const PAUSE = new Set(['KeyP', 'Escape']);
 
-export function createInput(canvas) {
-  const held = { left: false, right: false };
-  const queued = { confirm: false, pause: false };
+export function createInput(target) {
+  const state = { dir: 0, actions: 0 };
 
   function onKeyDown(event) {
-    if (LEFT.has(event.code)) held.left = true;
-    else if (RIGHT.has(event.code)) held.right = true;
-    else if (CONFIRM.has(event.code)) queued.confirm = true;
-    else if (PAUSE.has(event.code)) queued.pause = true;
-    if (event.code.startsWith('Arrow') || event.code === 'Space') event.preventDefault();
+    if (LEFT.has(event.code)) state.dir = -1;
+    else if (RIGHT.has(event.code)) state.dir = 1;
+    if (CONFIRM.has(event.code)) state.actions |= ACTION_CONFIRM;
+    if (PAUSE.has(event.code)) state.actions |= ACTION_PAUSE;
   }
 
   function onKeyUp(event) {
-    if (LEFT.has(event.code)) held.left = false;
-    else if (RIGHT.has(event.code)) held.right = false;
+    if (LEFT.has(event.code) || RIGHT.has(event.code)) state.dir = 0;
   }
 
-  function onPointerMove(event) {
-    const rect = canvas.getBoundingClientRect();
-    const x = ((event.clientX - rect.left) / rect.width) * 1280;
-    pointerX = Math.max(0, Math.min(1280, x));
+  function onPointer(event) {
+    const rect = target.getBoundingClientRect();
+    const x = ((event.clientX - rect.left) / rect.width) * FIELD.width;
+    state.pointerX = x;
   }
 
-  let pointerX = 640;
-
-  canvas.addEventListener('keydown', onKeyDown);
-  canvas.addEventListener('keyup', onKeyUp);
-  canvas.addEventListener('pointermove', onPointerMove);
+  target.addEventListener('keydown', onKeyDown);
+  target.addEventListener('keyup', onKeyUp);
+  target.addEventListener('pointermove', onPointer);
 
   return {
-    get left() { return held.left || pointerX < 600; },
-    get right() { return held.right || pointerX > 680; },
-    takeConfirm() { const v = queued.confirm; queued.confirm = false; return v; },
-    takePause() { const v = queued.pause; queued.pause = false; return v; },
+    get dir() { return state.dir; },
+    get pointerX() { return state.pointerX; },
+    takeActions() {
+      const actions = state.actions;
+      state.actions = 0;
+      return actions;
+    },
   };
 }
+
+import { FIELD } from './config.js';

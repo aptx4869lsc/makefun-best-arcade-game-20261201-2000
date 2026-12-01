@@ -22,26 +22,24 @@ const types = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.svg': 'image/svg+xml',
+  '.wasm': 'application/wasm',
 };
 
-createServer((req, res) => {
-  const urlPath = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
-  const filePath = normalize(join(root, urlPath));
-  if (!filePath.startsWith(root + sep) && filePath !== root) {
-    res.writeHead(403).end('forbidden');
+createServer((request, response) => {
+  const path = normalize(decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname));
+  const file = resolve(root, '.' + path);
+  if (file !== root && !file.startsWith(root + sep)) {
+    response.writeHead(403).end();
     return;
   }
   try {
-    const info = statSync(filePath);
-    if (!info.isFile()) {
-      res.writeHead(404).end('not found');
-      return;
-    }
-    res.writeHead(200, { 'content-type': types[extname(filePath).toLowerCase()] ?? 'application/octet-stream' });
-    createReadStream(filePath).pipe(res);
+    const info = statSync(file);
+    if (!info.isFile()) throw new Error('not a file');
+    response.writeHead(200, { 'content-type': types[extname(file).toLowerCase()] ?? 'application/octet-stream' });
+    createReadStream(file).pipe(response);
   } catch {
-    res.writeHead(404).end('not found');
+    response.writeHead(404).end('not found');
   }
 }).listen(port, () => {
-  console.log(`Neon Breaker served at http://localhost:${port}`);
+  console.log(`serving ${root} at http://localhost:${port}`);
 });

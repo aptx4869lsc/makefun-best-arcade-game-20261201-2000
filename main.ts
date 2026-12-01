@@ -12,34 +12,24 @@
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   MAKEFUN_OUTPUT_DIR=/tmp/out node main.ts
 import { buildDossier } from './vendor/makefun-game.ts';
-import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const here = resolve(fileURLToPath(new URL('.', import.meta.url)));
-const outDir = process.env.MAKFUN_OUTPUT_DIR ?? process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-const gameDir = join(here, 'game');
-const shotsDir = join(here, 'screenshots');
+const here = fileURLToPath(new URL('.', import.meta.url));
+const outDir = process.env.MAKFUN_OUTPUT_DIR ?? '/output';
+const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-function copyDir(src, dest) {
-  if (!existsSync(src)) return;
-  mkdirSync(dest, { recursive: true });
-  for (const entry of readdirSync(src, { withFileTypes: true })) {
-    const from = join(src, entry.name);
-    const to = join(dest, entry.name);
-    if (entry.isDirectory()) copyDir(from, to);
-    else if (entry.isFile()) cpSync(from, to);
-  }
-}
+rmSync(outputDir, { recursive: true, force: true });
+mkdirSync(outputDir, { recursive: true });
+cpSync(resolve(here, 'game'), resolve(outputDir, 'game'), { recursive: true });
+cpSync(resolve(here, 'screenshots'), resolve(outputDir, 'screenshots'), { recursive: true, force: true });
 
-copyDir(gameDir, join(outDir, 'game'));
-copyDir(shotsDir, join(outDir, 'screenshots'));
-
-writeFileSync(join(outDir, 'dossier.json'), buildDossier(outDir, {
+writeFileSync(resolve(outputDir, 'dossier.json'), buildDossier(outputDir, {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
   game_max_files: 993,
   game_max_bytes: 50331648,
 }));
 
-console.log(`Neon Breaker handed in: game/ and screenshots/ copied to ${outDir}, dossier.json written.`);
+console.log(`wrote ${outputDir}`);

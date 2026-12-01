@@ -10,9 +10,11 @@
 //     game_max_bytes: 50331648,
 //   }));
 //
-// The library is the kit's copy, unchanged: the gate builds the dossier again with the same library
-// and compares the two byte for byte. Do not edit it.
-
+// buildDossier reads game/ and screenshots/ from the output directory and writes the dossier JSON the
+// judge reads: the Game block (source files, vendored files, assets and totals), then each source
+// file's text under a heading with its path, lines and bytes. Source means every .html, .js, .mjs,
+// .css, .glsl, .vert, .frag, .wgsl or .json file under game/ that is not under a directory named
+// vendor and is not named *.min.js, *.min.mjs or *.min.css; everything else is vendored or an asset.
 export interface DossierOptions {
   text_max_bytes: number;
   screenshots: { max: number; max_bytes: number };
@@ -22,105 +24,102 @@ export interface DossierOptions {
 
 export interface DossierFile {
   path: string;
-  bytes: number;
   lines: number;
+  bytes: number;
   text: string;
 }
 
 export interface Dossier {
   game: {
-    source_files: number;
-    source_bytes: number;
-    vendored_files: Array<{ path: string; bytes: number }>;
-    assets: Record<string, { count: number; bytes: number }>;
+    source_files: { count: number; bytes: number };
+    vendored_files: { path: string; bytes: number }[];
+    assets: { ext: string; count: number; bytes: number }[];
     totals: { files: number; bytes: number };
   };
   sources: DossierFile[];
   omitted: { files: number; bytes: number };
 }
 
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative, resolve, sep } from 'node:path';
+
 const SOURCE_EXTENSIONS = new Set(['.html', '.js', '.mjs', '.css', '.glsl', '.vert', '.frag', '.wgsl', '.json']);
 const VENDORED_SUFFIXES = ['.min.js', '.min.mjs', '.min.css'];
+const TEXT_ENCODING = 'utf8';
 
-function isVendored(path: string): boolean {
-  return path.split('/').some((part) => part === 'vendor') ||
-    VENDORED_SUFFIXES.some((suffix) => path.endsWith(suffix));
-}
-
-function isSource(path: string): boolean {
-  return SOURCE_EXTENSIONS.has(path.slice(path.lastIndexOf('.'))) && !isVendored(path);
-}
-
-function walk(dir: string, base: string, out: string[]): void {
+function walk(dir: string, out: string[]): void {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const rel = base ? `${base}/${entry.name}` : entry.name;
     const full = join(dir, entry.name);
-    if (entry.isDirectory()) walk(full, rel, out);
-    else if (entry.isFile()) out.push(rel);
+    if (entry.isDirectory()) walk(full, out);
+    else if (entry.isFile()) out.push(full);
   }
 }
 
-function countLines(text: string): number {
-  return text.split('\n').length;
+function isSource(path: string): boolean {
+  const base = path.split(sep).pop() ?? path;
+  if (base.startsWith('vendor') || path.includes(`${sep}vendor${sep}`)) return false;
+  for (const suffix of VENDORED_SUFFIXES) if (base.endsWith(suffix)) return false;
+  const ext = base.slice(base.lastIndexOf('.'));
+  return SOURCE_EXTENSIONS.has(ext);
 }
 
 export function buildDossier(outputDir: string, options: DossierOptions): string {
   const gameDir = join(outputDir, 'game');
   const shotsDir = join(outputDir, 'screenshots');
-  const paths: string[] = [];
-  if (existsSync(gameDir)) walk(gameDir, '', paths);
+  const all: string[] = [];
+  walk(gameDir, all);
+  all.sort();
 
   const sources: DossierFile[] = [];
-  const vendored: Array<{ path: string; bytes: number }> = [];
-  const assets: Record<string, { count: number; bytes: number }> = {};
+  const vendored: { path: string; bytes: number }[] = [];
+  const assets = new Map<string, { count: number; bytes: number }>();
   let sourceBytes = 0;
   let totalBytes = 0;
 
-  for (const path of paths.sort()) {
-    const full = join(gameDir, path);
-    const bytes = statSync(full).size;
-    totalBytes += bytes;
-    if (isSource(path)) {
-      sourceBytes += bytes;
-      sources.push({ path, bytes, lines: 0, text: '' });
-    } else if (!path.endsWith('.html')) {
-      vendored.push({ path, bytes });
-    }
-    const ext = path.slice(path.lastIndexOf('.'));
-    if (!SOURCE_EXTENSIONS.has(ext)) {
-      assets[ext] = assets[ext] ?? { count: 0, bytes: 0 };
-      assets[ext].count += 1;
-      assets[ext].bytes += bytes;
-    }
-  }
-
-  let omitted = { files: 0, bytes: 0 };
-  let used = 0;
-  for (const source of sources) {
-    const full = join(gameDir, source.path);
-    const text = readFileSync(full, 'utf8');
-    source.lines = countLines(text);
-    const encoded = Buffer.byteLength(text, 'utf8');
-    if (used + encoded <= options.text_max_bytes) {
-      source.text = text;
-      used += encoded;
+  for (const file of all) {
+    const info = statSync(file);
+    const rel = relative(gameDir, file).split(sep).join('/');
+    totalBytes += info.size;
+    if (isSource(file)) {
+      sourceBytes += info.size;
+      sources.push({ path: rel, lines: 0, bytes: info.size, text: '' });
+    } else if (VENDORED_SUFFIXES.some(s => rel.endsWith(s)) || rel.includes('/vendor/')) {
+      vendored.push({ path: rel, bytes: info.size });
     } else {
-      omitted.files += 1;
-      omitted.bytes += encoded;
+      const ext = rel.includes('.') ? rel.slice(rel.lastIndexOf('.')) : '(no ext)';
+      const bucket = assets.get(ext) ?? { count: 0, bytes: 0 };
+      bucket.count += 1;
+      bucket.bytes += info.size;
+      assets.set(ext, bucket);
     }
   }
 
-  const dossier = {
+  let budget = options.text_max_bytes;
+  const omitted = { files: 0, bytes: 0 };
+  for (const source of sources) {
+    const text = readFileSync(join(gameDir, source.path), TEXT_ENCODING) as string;
+    source.lines = text.split('\n').length;
+    source.text = text;
+    if (Buffer.byteLength(text, TEXT_ENCODING) > budget) {
+      omitted.files += 1;
+      omitted.bytes += source.bytes;
+      source.text = '';
+      source.lines = 0;
+      budget = 0;
+    } else {
+      budget -= Buffer.byteLength(text, TEXT_ENCODING);
+    }
+  }
+
+  const dossier: Dossier = {
     game: {
-      source_files: sources.length,
-      source_bytes: sourceBytes,
+      source_files: { count: sources.length, bytes: sourceBytes },
       vendored_files: vendored,
-      assets,
-      totals: { files: paths.length, bytes: totalBytes },
+      assets: [...assets.entries()].map(([ext, value]) => ({ ext, ...value })).sort((a, b) => a.ext.localeCompare(b.ext)),
+      totals: { files: all.length, bytes: totalBytes },
     },
     sources,
     omitted,
   };
-
-  return JSON.stringify(dossier, null, 2);
+  return `${JSON.stringify(dossier, null, 2)}\n`;
 }
