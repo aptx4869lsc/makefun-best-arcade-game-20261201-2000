@@ -12,19 +12,33 @@ export function stageShot(world, renderer, shot, input) {
     return true;
   }
   if (shot === 'play' || shot === 'end') {
+    world.startRun();
     world.screen = SCREEN_PLAY;
-    const total = shot === 'play' ? 240 : 900;
-    for (let i = 0; i < total; i += 1) {
-      const ball = world.balls[0];
-      const dir = ball && ball.x < world.player.x ? -1 : 1;
-      input.read();
-      input.state.dir = dir;
-      world.step({ dir, actions: 0 });
-      if (world.screen === SCREEN_OVER) break;
+    const steps = shot === 'play' ? 150 : 900;
+    for (let i = 0; i < steps; i += 1) {
+      autopilot(world);
+      world.step(STEP, input);
+      if (shot === 'play' && i === 149) break;
+      if (shot === 'end' && world.screen === SCREEN_OVER) break;
     }
-    if (shot === 'end') world.screen = SCREEN_OVER;
+    if (shot === 'end' && world.screen !== SCREEN_OVER) {
+      world.lives = 0;
+      world.screen = SCREEN_OVER;
+    }
     renderer.draw(world);
     return true;
   }
   return false;
+}
+
+function autopilot(world) {
+  let target = world.paddle.x;
+  let best = Infinity;
+  for (const ball of world.balls) {
+    if (!ball.active) continue;
+    const d = Math.abs(ball.x - world.paddle.x);
+    if (d < best) { best = d; target = ball.x; }
+  }
+  const dx = target - world.paddle.x;
+  world.paddle.x = Math.max(PLAYER.width / 2, Math.min(FIELD.width - PLAYER.width / 2, world.paddle.x + Math.sign(dx) * PLAYER.speed * STEP));
 }

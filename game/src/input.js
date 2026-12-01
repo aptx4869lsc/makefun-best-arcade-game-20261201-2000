@@ -16,33 +16,43 @@ export function createInput(target) {
 
   function onKeyDown(event) {
     if (event.repeat) return;
-    keys.add(event.code);
     if (CONFIRM.has(event.code)) state.actions |= ACTION_CONFIRM;
     if (PAUSE.has(event.code)) state.actions |= ACTION_PAUSE;
-    if (event.code === 'Space' || event.code === 'ArrowLeft' || event.code === 'ArrowRight') event.preventDefault();
+    if (LEFT.has(event.code)) state.dir = -1;
+    else if (RIGHT.has(event.code)) state.dir = 1;
+    keys.add(event.code);
   }
 
-  function onKeyUp(event) { keys.delete(event.code); }
+  function onKeyUp(event) {
+    keys.delete(event.code);
+    if (LEFT.has(event.code) || RIGHT.has(event.code)) {
+      state.dir = keys.has('ArrowLeft') || keys.has('KeyA') ? -1
+        : keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0;
+    }
+  }
 
-  function onBlur() { keys.clear(); }
+  function onPointer(event) {
+    const rect = target.getBoundingClientRect();
+    const x = ((event.clientX - rect.left) / rect.width) * FIELD_W;
+    state.pointerX = Math.max(0, Math.min(FIELD_W, x));
+  }
 
   target.addEventListener('keydown', onKeyDown);
   target.addEventListener('keyup', onKeyUp);
-  target.addEventListener('blur', onBlur);
+  target.addEventListener('pointermove', onPointer);
+  target.addEventListener('pointerdown', onPointer);
 
-  function read() {
-    let dir = 0;
-    if (keys.has('ArrowLeft') || keys.has('KeyA')) dir -= 1;
-    if (keys.has('ArrowRight') || keys.has('KeyD')) dir += 1;
-    state.dir = dir;
-    return state;
-  }
-
-  function consume() {
-    const actions = state.actions;
-    state.actions = 0;
-    return actions;
-  }
-
-  return { read, consume };
+  return {
+    get dir() { return state.dir; },
+    get pointerX() { return state.pointerX; },
+    takeActions() { const a = state.actions; state.actions = 0; return a; },
+    dispose() {
+      target.removeEventListener('keydown', onKeyDown);
+      target.removeEventListener('keyup', onKeyUp);
+      target.removeEventListener('pointermove', onPointer);
+      target.removeEventListener('pointerdown', onPointer);
+    },
+  };
 }
+
+const FIELD_W = 1280;
