@@ -10,20 +10,27 @@
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
 
-const here = resolve(fileURLToPath(new URL('.', import.meta.url)));
-const outDir = process.env.MAKFUN_OUTPUT_DIR || process.env.MAKEFUN_OUTPUT_DIR || '/output';
-const gameDir = join(here, 'game');
-const shotsDir = join(here, 'screenshots');
+const here = fileURLToPath(new URL('.', import.meta.url));
+const outDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
 
-mkdirSync(outDir, { recursive: true });
-cpSync(gameDir, join(outDir, 'game'), { recursive: true });
-if (existsSync(shotsDir)) cpSync(shotsDir, join(outDir, 'screenshots'), { recursive: true });
+function copyDir(from, to) {
+  rmSync(to, { recursive: true, force: true });
+  mkdirSync(to, { recursive: true });
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    const src = join(from, entry.name);
+    const dst = join(to, entry.name);
+    if (entry.isDirectory()) copyDir(src, dst);
+    else writeFileSync(dst, readFileSync(src));
+  }
+}
 
+copyDir(join(here, 'game'), join(outDir, 'game'));
+copyDir(join(here, 'screenshots'), join(outDir, 'screenshots'));
 writeFileSync(join(outDir, 'dossier.json'), buildDossier(outDir, {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
