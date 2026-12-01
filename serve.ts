@@ -12,7 +12,7 @@ const args = process.argv.slice(2);
 const portIndex = args.indexOf('--port');
 const port = portIndex >= 0 ? Number(args[portIndex + 1]) : 8080;
 
-const types = {
+const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
@@ -22,27 +22,24 @@ const types = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.svg': 'image/svg+xml',
-  '.wasm': 'application/wasm',
+  '.ico': 'image/x-icon',
 };
 
-const server = createServer((req, res) => {
-  const url = decodeURIComponent((req.url || '/').split('?')[0]);
-  const path = normalize(join(root, url === '/' ? 'index.html' : url));
-  if (!path.startsWith(root + sep) && path !== root) {
-    res.writeHead(403).end('forbidden');
+createServer((request, response) => {
+  const pathname = decodeURIComponent(new URL(request.url || '/', 'http://localhost').pathname);
+  const filePath = normalize(join(root, pathname));
+  if (!filePath.startsWith(root + sep) && filePath !== root) {
+    response.writeHead(403).end('forbidden');
     return;
   }
   try {
-    const stat = statSync(path);
-    if (!stat.isFile()) { res.writeHead(404).end('not found'); return; }
-    res.writeHead(200, {
-      'content-type': types[extname(path).toLowerCase()] || 'application/octet-stream',
-      'content-length': stat.size,
-    });
-    createReadStream(path).pipe(res);
+    const stat = statSync(filePath);
+    if (!stat.isFile()) throw new Error('not a file');
+    response.writeHead(200, { 'Content-Type': MIME[extname(filePath)] || 'application/octet-stream' });
+    createReadStream(filePath).pipe(response);
   } catch {
-    res.writeHead(404).end('not found');
+    response.writeHead(404).end('not found');
   }
+}).listen(port, () => {
+  console.log(`Neon Breaker served at http://localhost:${port}`);
 });
-
-server.listen(port, () => console.log(`serving ${root} at http://localhost:${port}`));

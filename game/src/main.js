@@ -12,49 +12,45 @@ import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE }
 import { stageShot } from './shots.js';
 
 const canvas = document.getElementById('game');
-const input = createInput();
-input.setCanvas(canvas);
 const renderer = createRenderer(canvas);
-
-const params = new URLSearchParams(location.search);
-const seed = Number(params.get('seed') || 1) || 1;
-const shot = params.get('shot');
-const world = createWorld(createRandom(seed));
-
-if (shot && stageShot(world, renderer, shot, input)) {
-  window.__shotReady = true;
-} else {
-  requestAnimationFrame(loop);
-}
+const query = new URLSearchParams(window.location.search);
+const seed = Number.parseInt(query.get('seed') || '1', 10);
+const random = createRandom(seed);
+const world = createWorld(random);
+const input = createInput(window);
 
 let last = performance.now();
-let acc = 0;
+let accumulator = 0;
 
-function loop(now) {
-  const dt = Math.min(0.25, (now - last) / 1000);
-  last = now;
-  acc += dt;
-  let steps = 0;
-  while (acc >= STEP && steps < 5) {
-    stepOnce();
-    acc -= STEP;
-    steps += 1;
-  }
-  if (steps === 5) acc = 0;
-  renderer.draw(world);
-  requestAnimationFrame(loop);
+function resize() {
+  const scale = Math.min(window.innerWidth / FIELD.width, window.innerHeight / FIELD.height);
+  canvas.style.width = `${Math.floor(FIELD.width * scale)}px`;
+  canvas.style.height = `${Math.floor(FIELD.height * scale)}px`;
 }
 
-function stepOnce() {
+window.addEventListener('resize', resize);
+resize();
+
+function frame(now) {
   const actions = input.takeActions();
-  if (world.screen === SCREEN_TITLE || world.screen === SCREEN_OVER) {
-    if (actions & ACTION_CONFIRM) world.startGame();
-    return;
+  if (actions & ACTION_PAUSE) world.togglePause();
+  if (actions & ACTION_CONFIRM) world.confirm();
+
+  if (query.has('shot')) {
+    if (stageShot(world, renderer, query.get('shot'), input)) {
+      window.__shotReady = true;
+      return;
+    }
   }
-  if (actions & ACTION_PAUSE) {
-    world.screen = world.screen === SCREEN_PAUSED ? SCREEN_PLAY : SCREEN_PAUSED;
-    return;
+
+  accumulator += Math.min((now - last) / 1000, 0.25);
+  last = now;
+  while (accumulator >= STEP) {
+    world.step(input, renderer);
+    accumulator -= STEP;
   }
-  if (world.screen === SCREEN_PAUSED) return;
-  world.step(STEP, input.state);
+  renderer.draw(world);
+  requestAnimationFrame(frame);
 }
+
+requestAnimationFrame(frame);
