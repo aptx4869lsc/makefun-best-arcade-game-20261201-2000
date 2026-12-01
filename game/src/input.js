@@ -12,37 +12,37 @@ const PAUSE = new Set(['KeyP', 'Escape']);
 
 export function createInput(target) {
   const state = { dir: 0, actions: 0 };
+  const keys = new Set();
 
   function onKeyDown(event) {
-    if (LEFT.has(event.code)) state.dir = -1;
-    else if (RIGHT.has(event.code)) state.dir = 1;
+    if (event.repeat) return;
+    keys.add(event.code);
     if (CONFIRM.has(event.code)) state.actions |= ACTION_CONFIRM;
     if (PAUSE.has(event.code)) state.actions |= ACTION_PAUSE;
+    if (event.code === 'Space' || event.code === 'ArrowLeft' || event.code === 'ArrowRight') event.preventDefault();
   }
 
-  function onKeyUp(event) {
-    if (LEFT.has(event.code) || RIGHT.has(event.code)) state.dir = 0;
-  }
+  function onKeyUp(event) { keys.delete(event.code); }
 
-  function onPointer(event) {
-    const rect = target.getBoundingClientRect();
-    const x = ((event.clientX - rect.left) / rect.width) * FIELD.width;
-    state.pointerX = x;
-  }
+  function onBlur() { keys.clear(); }
 
   target.addEventListener('keydown', onKeyDown);
   target.addEventListener('keyup', onKeyUp);
-  target.addEventListener('pointermove', onPointer);
+  target.addEventListener('blur', onBlur);
 
-  return {
-    get dir() { return state.dir; },
-    get pointerX() { return state.pointerX; },
-    takeActions() {
-      const actions = state.actions;
-      state.actions = 0;
-      return actions;
-    },
-  };
+  function read() {
+    let dir = 0;
+    if (keys.has('ArrowLeft') || keys.has('KeyA')) dir -= 1;
+    if (keys.has('ArrowRight') || keys.has('KeyD')) dir += 1;
+    state.dir = dir;
+    return state;
+  }
+
+  function consume() {
+    const actions = state.actions;
+    state.actions = 0;
+    return actions;
+  }
+
+  return { read, consume };
 }
-
-import { FIELD } from './config.js';

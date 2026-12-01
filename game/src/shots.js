@@ -5,38 +5,26 @@ import { FIELD, PLAYER, STEP } from './config.js';
 import { createWorld } from './world.js';
 import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 
-export function stageShot(world, renderer, shot) {
+export function stageShot(world, renderer, shot, input) {
   if (shot === 'start') {
     world.screen = SCREEN_TITLE;
     renderer.draw(world);
-    return;
+    return true;
   }
-  if (shot === 'play') {
+  if (shot === 'play' || shot === 'end') {
     world.screen = SCREEN_PLAY;
-    for (let i = 0; i < 90; i++) {
-      autopilot(world);
-      world.step(STEP, { dir: 0 });
+    const total = shot === 'play' ? 240 : 900;
+    for (let i = 0; i < total; i += 1) {
+      const ball = world.balls[0];
+      const dir = ball && ball.x < world.player.x ? -1 : 1;
+      input.read();
+      input.state.dir = dir;
+      world.step({ dir, actions: 0 });
+      if (world.screen === SCREEN_OVER) break;
     }
+    if (shot === 'end') world.screen = SCREEN_OVER;
     renderer.draw(world);
-    return;
+    return true;
   }
-  if (shot === 'end') {
-    world.screen = SCREEN_PLAY;
-    world.lives = 0;
-    world.screen = SCREEN_OVER;
-    renderer.draw(world);
-    return;
-  }
-}
-
-function autopilot(world) {
-  const ball = world.balls[0];
-  if (!ball) return;
-  const centre = world.paddle.x + world.paddle.width / 2;
-  const target = ball.x;
-  const diff = target - centre;
-  if (Math.abs(diff) > 12) {
-    world.paddle.x += Math.sign(diff) * PLAYER.speed * STEP;
-  }
-  world.paddle.x = Math.max(0, Math.min(FIELD.width - world.paddle.width, world.paddle.x));
+  return false;
 }

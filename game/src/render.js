@@ -11,26 +11,50 @@ export const SCREEN_OVER = 'over';
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
 
-  function clear() {
-    ctx.fillStyle = PALETTE.bg;
+  function scale() {
+    const sx = window.innerWidth / FIELD.width;
+    const sy = window.innerHeight / FIELD.height;
+    const s = Math.min(sx, sy);
+    return { s, ox: (window.innerWidth - FIELD.width * s) / 2, oy: (window.innerHeight - FIELD.height * s) / 2 };
+  }
+
+  function apply() {
+    const { s, ox, oy } = scale();
+    ctx.setTransform(s, 0, 0, s, ox, oy);
+    ctx.fillStyle = PALETTE.backdrop;
     ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+    ctx.fillStyle = PALETTE.grid;
+    for (let x = 0; x <= FIELD.width; x += 40) {
+      ctx.fillRect(x, 0, 1, FIELD.height);
+    }
+    for (let y = 0; y <= FIELD.height; y += 40) {
+      ctx.fillRect(0, y, FIELD.width, 1);
+    }
   }
 
   function drawHud(world) {
-    ctx.fillStyle = PALETTE.text;
     ctx.font = FONT;
     ctx.textBaseline = 'top';
-    ctx.fillText(`SCORE ${world.score}`, 24, 22);
-    ctx.fillText(`WAVE ${world.level}`, FIELD.width / 2 - 40, 22);
-    ctx.textAlign = 'right';
-    ctx.fillText(`LIVES ${world.lives}`, FIELD.width - 24, 22);
-    ctx.textAlign = 'left';
+    ctx.fillStyle = PALETTE.text;
+    ctx.fillText(`SCORE ${String(world.score).padStart(6, '0')}`, 24, 20);
+    ctx.fillStyle = PALETTE.danger;
+    ctx.fillText(`LIVES ${world.lives}`, FIELD.width - 150, 20);
+    ctx.fillStyle = PALETTE.dim;
+    ctx.fillText(`WAVE ${world.level}`, FIELD.width / 2 - 40, 20);
   }
 
-  function drawPaddle(world) {
-    const p = world.paddle;
+  function drawPlayer(world) {
+    const p = world.player;
     ctx.fillStyle = PLAYER.color;
-    ctx.fillRect(p.x, p.y, p.width, p.height);
+    ctx.fillRect(p.x - PLAYER.width / 2, p.y - PLAYER.height / 2, PLAYER.width, PLAYER.height);
+  }
+
+  function drawBricks(world) {
+    for (const brick of world.bricks) {
+      if (!brick.alive) continue;
+      ctx.fillStyle = BRICK.colors[brick.row % BRICK.colors.length];
+      ctx.fillRect(brick.x, brick.y, BRICK.width, BRICK.height);
+    }
   }
 
   function drawBalls(world) {
@@ -42,44 +66,33 @@ export function createRenderer(canvas) {
     }
   }
 
-  function drawBricks(world) {
-    for (const brick of world.bricks) {
-      if (!brick.alive) continue;
-      ctx.fillStyle = brick.color;
-      ctx.fillRect(brick.x, brick.y, brick.width, brick.height);
-    }
-  }
-
   function drawPanel(title, lines) {
-    ctx.fillStyle = 'rgba(5,6,15,0.82)';
-    ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+    ctx.fillStyle = 'rgba(5,6,15,0.86)';
+    ctx.fillRect(FIELD.width / 2 - 260, 220, 520, 280);
+    ctx.strokeStyle = PALETTE.dim;
+    ctx.strokeRect(FIELD.width / 2 - 260, 220, 520, 280);
     ctx.fillStyle = PALETTE.text;
-    ctx.font = 'bold 64px "Courier New", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(title, FIELD.width / 2, 220);
-    ctx.font = FONT;
+    ctx.fillText(title, FIELD.width / 2, 260);
+    ctx.font = '18px "Courier New", monospace';
     ctx.fillStyle = PALETTE.dim;
-    for (let i = 0; i < lines.length; i++) {
-      ctx.fillText(lines[i], FIELD.width / 2, 330 + i * 34);
-    }
+    lines.forEach((line, i) => ctx.fillText(line, FIELD.width / 2, 320 + i * 28));
     ctx.textAlign = 'left';
+    ctx.font = FONT;
   }
 
   function draw(world) {
-    clear();
+    apply();
+    drawHud(world);
     if (world.screen === SCREEN_TITLE) {
-      drawPanel('NEON BREAKER', ['ARROWS / A D  MOVE', 'SPACE  START', 'P  PAUSE']);
+      drawPanel('NEON BREAKER', ['ARROWS / A D  MOVE', 'SPACE  LAUNCH', 'P  PAUSE']);
       return;
     }
-    drawHud(world);
     drawBricks(world);
-    drawPaddle(world);
+    drawPlayer(world);
     drawBalls(world);
-    if (world.screen === SCREEN_PAUSED) {
-      drawPanel('PAUSED', ['P  RESUME']);
-    } else if (world.screen === SCREEN_OVER) {
-      drawPanel('GAME OVER', [`FINAL SCORE ${world.score}`, 'SPACE  RESTART']);
-    }
+    if (world.screen === SCREEN_PAUSED) drawPanel('PAUSED', ['P  RESUME']);
+    if (world.screen === SCREEN_OVER) drawPanel('GAME OVER', [`SCORE ${world.score}`, 'SPACE  RESTART']);
   }
 
   return { draw };

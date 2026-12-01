@@ -13,46 +13,37 @@ import { stageShot } from './shots.js';
 
 const canvas = document.getElementById('game');
 const renderer = createRenderer(canvas);
+
+const seedParam = new URLSearchParams(location.search).get('seed');
+const shotParam = new URLSearchParams(location.search).get('shot');
+const seed = seedParam ? Number(seedParam) || 1 : 1;
+const random = createRandom(seed);
+const world = createWorld(random);
 const input = createInput(window);
 
-const params = new URLSearchParams(location.search);
-const seed = Number(params.get('seed') || 1);
-const shot = params.get('shot');
-
-const world = createWorld(createRandom(seed));
-
-function resize() {
-  const scale = Math.min(window.innerWidth / FIELD.width, window.innerHeight / FIELD.height);
-  canvas.style.width = `${Math.floor(FIELD.width * scale)}px`;
-  canvas.style.height = `${Math.floor(FIELD.height * scale)}px`;
-}
-
-window.addEventListener('resize', resize);
-resize();
-
-function frame(now) {
-  const actions = input.takeActions();
-  if (actions & ACTION_PAUSE) world.screen = world.screen === SCREEN_PAUSED ? SCREEN_PLAY : SCREEN_PAUSED;
-  if (actions & ACTION_CONFIRM) {
-    if (world.screen === SCREEN_TITLE || world.screen === SCREEN_OVER) {
-      world.reset();
-      world.screen = SCREEN_PLAY;
-    }
-  }
-
-  if (world.screen === SCREEN_PLAY) {
-    world.step(STEP, input);
-  }
-
+if (shotParam && stageShot(world, renderer, shotParam, input)) {
   renderer.draw(world);
-  requestAnimationFrame(frame);
-}
-
-if (shot) {
-  stageShot(world, renderer, shot);
+  renderer.draw(world);
   window.__shotReady = true;
 } else {
+  let last = performance.now();
+  let acc = 0;
+
+  function frame(now) {
+    const dt = Math.min((now - last) / 1000, 0.25);
+    last = now;
+    acc += dt;
+    let steps = 0;
+    while (acc >= STEP && steps < 5) {
+      const state = input.read();
+      world.step({ dir: state.dir, actions: input.consume() });
+      acc -= STEP;
+      steps += 1;
+    }
+    if (steps === 5) acc = 0;
+    renderer.draw(world);
+    requestAnimationFrame(frame);
+  }
+
   requestAnimationFrame(frame);
 }
-
-import { FIELD } from './config.js';

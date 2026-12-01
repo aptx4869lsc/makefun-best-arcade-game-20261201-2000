@@ -11,25 +11,20 @@
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   MAKEFUN_OUTPUT_DIR=/tmp/out node main.ts
-import { buildDossier } from './vendor/makefun-game.ts';
-import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildDossier } from './vendor/makefun-game.ts';
 
-const here = fileURLToPath(new URL('.', import.meta.url));
-const outDir = process.env.MAKFUN_OUTPUT_DIR ?? '/output';
-const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-
-rmSync(outputDir, { recursive: true, force: true });
-mkdirSync(outputDir, { recursive: true });
-cpSync(resolve(here, 'game'), resolve(outputDir, 'game'), { recursive: true });
-cpSync(resolve(here, 'screenshots'), resolve(outputDir, 'screenshots'), { recursive: true, force: true });
-
-writeFileSync(resolve(outputDir, 'dossier.json'), buildDossier(outputDir, {
+const here = dirname(fileURLToPath(import.meta.url));
+const outDir = process.env.MAKEFUN_OUTPUT_DIR ? resolve(process.env.MAKEFUN_OUTPUT_DIR) : '/output';
+mkdirSync(outDir, { recursive: true });
+cpSync(resolve(here, 'game'), resolve(outDir, 'game'), { recursive: true });
+cpSync(resolve(here, 'screenshots'), resolve(outDir, 'screenshots'), { recursive: true });
+writeFileSync(resolve(outDir, 'dossier.json'), buildDossier(outDir, {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
   game_max_files: 993,
   game_max_bytes: 50331648,
 }));
-
-console.log(`wrote ${outputDir}`);
+console.log(`Neon Breaker handed in at ${outDir}`);
