@@ -10,66 +10,61 @@ const RIGHT = new Set(['ArrowRight', 'KeyD']);
 const CONFIRM = new Set(['Space', 'Enter']);
 const PAUSE = new Set(['KeyP', 'Escape']);
 
-const KEY_TO_ACTION = new Map();
-for (const code of CONFIRM) KEY_TO_ACTION.set(code, ACTION_CONFIRM);
-for (const code of PAUSE) KEY_TO_ACTION.set(code, ACTION_PAUSE);
+/** @returns {{direction:number, actions:number}} direction -1, 0 or 1; actions bit flags. */
+export function createInput() {
+  const state = { direction: 0, actions: 0 };
+  const down = new Set();
 
-export function createInput(target) {
-  const state = {
-    direction: 0,
-    actions: 0,
-    pointerX: null,
-  };
-
-  const onKeyDown = (event) => {
-    if (LEFT.has(event.code)) state.direction = -1;
-    else if (RIGHT.has(event.code)) state.direction = 1;
-    const action = KEY_TO_ACTION.get(event.code);
-    if (action) {
-      state.actions |= action;
-      event.preventDefault();
+  function onKey(e) {
+    if (e.repeat) return;
+    if (CONFIRM.has(e.code)) {
+      state.actions |= ACTION_CONFIRM;
+      e.preventDefault();
+      return;
     }
-  };
+    if (PAUSE.has(e.code)) {
+      state.actions |= ACTION_PAUSE;
+      e.preventDefault();
+      return;
+    }
+    if (LEFT.has(e.code)) { state.direction = -1; down.add(e.code); e.preventDefault(); return; }
+    if (RIGHT.has(e.code)) { state.direction = 1; down.add(e.code); e.preventDefault(); return; }
+  }
 
-  const onKeyUp = (event) => {
-    if (LEFT.has(event.code) || RIGHT.has(event.code)) state.direction = 0;
-  };
+  function onKeyUp(e) {
+    down.delete(e.code);
+    if (down.size === 0) state.direction = 0;
+    else if (down.has('ArrowLeft') || down.has('KeyA')) state.direction = -1;
+    else state.direction = 1;
+  }
 
-  const onPointerMove = (event) => {
-    const rect = target.getBoundingClientRect();
-    state.pointerX = ((event.clientX - rect.left) / rect.width) * FIELD.width;
-  };
+  function onMove(clientX) {
+    const rect = canvasRect();
+    if (!rect) return;
+    const ratio = FIELD_W / rect.width;
+    const x = (clientX - rect.left) * ratio;
+    state.pointerX = Math.max(0, Math.min(FIELD_W, x));
+    state.direction = 0;
+  }
 
-  const onPointerDown = (event) => {
-    state.actions |= ACTION_CONFIRM;
-    onPointerMove(event);
-  };
+  let canvasRect = null;
+  function setCanvas(canvas) { canvasRect = canvas.getBoundingClientRect.bind(canvas); }
 
-  target.addEventListener('keydown', onKeyDown);
-  target.addEventListener('keyup', onKeyUp);
-  target.addEventListener('pointermove', onPointerMove);
-  target.addEventListener('pointerdown', onPointerDown);
+  window.addEventListener('keydown', onKey);
+  window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('pointermove', (e) => onMove(e.clientX));
 
   return {
     state,
+    setCanvas,
+    /** Take the queued one-shot actions and clear them. */
     takeActions() {
-      const actions = state.actions;
+      const a = state.actions;
       state.actions = 0;
-      return actions;
+      return a;
     },
-    direction() {
-      return state.direction;
-    },
-    pointerX() {
-      return state.pointerX;
-    },
-    dispose() {
-      target.removeEventListener('keydown', onKeyDown);
-      target.removeEventListener('keyup', onKeyUp);
-      target.removeEventListener('pointermove', onPointerMove);
-      target.removeEventListener('pointerdown', onPointerDown);
-    },
+    clear() { state.direction = 0; state.pointerX = null; state.actions = 0; },
   };
 }
 
-import { FIELD } from './config.js';
+const FIELD_W = 1280;

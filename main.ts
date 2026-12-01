@@ -12,26 +12,26 @@
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   MAKEFUN_OUTPUT_DIR=/tmp/out node main.ts
 import { buildDossier } from './vendor/makefun-game.ts';
-import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const outputDir = process.env.MAKFUN_OUTPUT_DIR ?? process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-const target = resolve(outputDir);
+const outDir = process.env.MAKFUN_OUTPUT_DIR || process.env.MAKEFUN_OUTPUT_DIR || '/output';
 
-mkdirSync(target, { recursive: true });
-cpSync(join(here, 'game'), join(target, 'game'), { recursive: true });
-cpSync(join(here, 'screenshots'), join(target, 'screenshots'), { recursive: true });
+const gameDir = join(here, 'game');
+const shotsDir = join(here, 'screenshots');
 
-writeFileSync(
-  join(target, 'dossier.json'),
-  buildDossier(target, {
-    text_max_bytes: 163840,
-    screenshots: { max: 4, max_bytes: 262144 },
-    game_max_files: 993,
-    game_max_bytes: 50331648,
-  }),
-);
+if (!existsSync(gameDir)) throw new Error(`missing ${gameDir}`);
+mkdirSync(outDir, { recursive: true });
+cpSync(gameDir, join(outDir, 'game'), { recursive: true });
+if (existsSync(shotsDir)) cpSync(shotsDir, join(outDir, 'screenshots'), { recursive: true });
 
-console.log(`Neon Breaker handed in to ${target}`);
+const dossier = buildDossier(outDir, {
+  text_max_bytes: 163840,
+  screenshots: { max: 4, max_bytes: 262144 },
+  game_max_files: 993,
+  game_max_bytes: 50331648,
+});
+writeFileSync(join(outDir, 'dossier.json'), dossier);
+console.log(`wrote ${join(outDir, 'dossier.json')}`);

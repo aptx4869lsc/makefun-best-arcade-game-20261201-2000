@@ -12,13 +12,12 @@ export function stageShot(world, renderer, shot, input) {
     return true;
   }
   if (shot === 'play' || shot === 'end') {
-    world.reset(world.seed);
+    world.startGame();
     world.screen = SCREEN_PLAY;
-    const steps = shot === 'play' ? 240 : 900;
-    for (let i = 0; i < steps; i++) {
-      const target = nearestBall(world);
-      const direction = target === null ? 0 : Math.sign(target.x - world.paddle.x);
-      world.step(STEP, direction, null);
+    const steps = shot === 'end' ? 900 : 240;
+    for (let i = 0; i < steps; i += 1) {
+      steer(world);
+      world.step(STEP, input.state);
       if (world.screen === SCREEN_OVER) break;
     }
     renderer.draw(world);
@@ -27,16 +26,16 @@ export function stageShot(world, renderer, shot, input) {
   return false;
 }
 
-function nearestBall(world) {
-  let best = null;
-  let bestDistance = Infinity;
+function steer(world) {
+  let target = world.paddle.x + world.paddle.width / 2;
+  let best = Infinity;
   for (const ball of world.balls) {
     if (!ball.alive) continue;
-    const distance = Math.abs(ball.x - world.paddle.x);
-    if (distance < bestDistance) {
-      bestDistance = distance;
-      best = ball;
-    }
+    const d = Math.abs(ball.x - (world.paddle.x + world.paddle.width / 2));
+    if (d < best) { best = d; target = ball.x; }
   }
-  return best;
+  const centre = world.paddle.x + world.paddle.width / 2;
+  const diff = target - centre;
+  world.paddle.x = Math.max(0, Math.min(FIELD.width - world.paddle.width,
+    world.paddle.x + Math.sign(diff) * Math.min(Math.abs(diff), PLAYER.speed * STEP)));
 }
