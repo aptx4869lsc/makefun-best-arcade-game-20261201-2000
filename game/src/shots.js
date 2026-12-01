@@ -11,16 +11,41 @@ export function stageShot(world, renderer, shot, input) {
     renderer.draw(world);
     return true;
   }
-  if (shot === 'play' || shot === 'end') {
-    world.screen = SCREEN_PLAY;
-    for (let i = 0; i < 240; i++) {
-      const ball = world.balls[0];
-      const target = ball ? ball.x : FIELD.width / 2;
-      world.step(target > world.paddle.x ? 1 : -1, 0);
-      if (shot === 'end' && world.screen === SCREEN_OVER) break;
+  if (shot === 'play') {
+    world.start();
+    for (let i = 0; i < 90; i += 1) {
+      autopilot(world);
+      world.step(input.held, input.pointerX());
     }
+    world.screen = SCREEN_PLAY;
+    renderer.draw(world);
+    return true;
+  }
+  if (shot === 'end') {
+    world.start();
+    for (let i = 0; i < 90; i += 1) {
+      autopilot(world);
+      world.step(input.held, input.pointerX());
+    }
+    world.lives = 0;
+    world.screen = SCREEN_OVER;
     renderer.draw(world);
     return true;
   }
   return false;
+}
+
+function autopilot(world) {
+  const ball = world.balls[0];
+  if (!ball) return;
+  const target = ball.x;
+  const center = world.paddle.x + PLAYER.width / 2;
+  const diff = target - center;
+  if (Math.abs(diff) > 6) {
+    input.held.left = diff < 0;
+    input.held.right = diff > 0;
+  } else {
+    input.held.left = false;
+    input.held.right = false;
+  }
 }

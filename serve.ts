@@ -22,24 +22,27 @@ const types = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.svg': 'image/svg+xml',
+  '.wasm': 'application/wasm',
 };
 
-createServer((request, response) => {
+const server = createServer((request, response) => {
   const pathname = decodeURIComponent(new URL(request.url || '/', 'http://localhost').pathname);
-  const filePath = normalize(join(root, pathname));
-  if (!filePath.startsWith(root + sep) && filePath !== root) {
+  const relative = normalize(pathname).replace(/^([/\\])+/, '');
+  const filePath = resolve(root, relative);
+  if (filePath !== root && !filePath.startsWith(root + sep)) {
     response.writeHead(403).end('forbidden');
     return;
   }
   try {
     const stats = statSync(filePath);
-    if (!stats.isFile()) {
-      response.writeHead(404).end('not found');
-      return;
-    }
-    response.writeHead(200, { 'content-type': types[extname(filePath)] || 'application/octet-stream' });
+    if (!stats.isFile()) throw new Error('not a file');
+    response.writeHead(200, { 'content-type': types[extname(filePath).toLowerCase()] || 'application/octet-stream' });
     createReadStream(filePath).pipe(response);
   } catch {
     response.writeHead(404).end('not found');
   }
-}).listen(port);
+});
+
+server.listen(port, () => {
+  console.log(`Neon Breaker served at http://localhost:${port}`);
+});

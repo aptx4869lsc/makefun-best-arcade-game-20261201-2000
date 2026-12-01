@@ -11,16 +11,19 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const outputDir = process.env.MAKFUN_OUTPUT_DIR || '/output';
 
-mkdirSync(outputDir, { recursive: true });
-cpSync(join(here, 'game'), join(outputDir, 'game'), { recursive: true });
-cpSync(join(here, 'screenshots'), join(outputDir, 'screenshots'), { recursive: true });
+const gameDir = resolve(here, 'game');
+const shotsDir = resolve(here, 'screenshots');
+const outDir = resolve(outputDir);
 
-writeFileSync(
-  join(outputDir, 'dossier.json'),
-  buildDossier(outputDir, {
-    text_max_bytes: 163840,
-    screenshots: { max: 4, max_bytes: 262144 },
-    game_max_files: 993,
-    game_max_bytes: 50331648,
-  }),
-);
+mkdirSync(outDir, { recursive: true });
+cpSync(gameDir, join(outDir, 'game'), { recursive: true });
+cpSync(shotsDir, join(outDir, 'screenshots'), { recursive: true });
+
+const dossier = buildDossier(outDir, {
+  text_max_bytes: 163840,
+  screenshots: { max: 4, max_bytes: 262144 },
+  game_max_files: 993,
+  game_max_bytes: 50331648,
+});
+
+writeFileSync(join(outDir, 'dossier.json'), dossier);

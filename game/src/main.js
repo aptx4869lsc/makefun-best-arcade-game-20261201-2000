@@ -12,23 +12,15 @@ import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE }
 import { stageShot } from './shots.js';
 
 const canvas = document.getElementById('game');
-const status = document.getElementById('status');
-const params = new URLSearchParams(location.search);
-const seed = Number(params.get('seed') || 1);
-const shot = params.get('shot');
-
 const renderer = createRenderer(canvas);
-const input = createInput(window);
-const world = createWorld(createRandom(seed));
 
-function resize() {
-  const scale = Math.min(window.innerWidth / FIELD.width, window.innerHeight / FIELD.height);
-  canvas.style.width = `${Math.floor(FIELD.width * scale)}px`;
-  canvas.style.height = `${Math.floor(FIELD.height * scale)}px`;
-}
+const seedParam = new URLSearchParams(location.search).get('seed');
+const seed = seedParam ? Number(seedParam) >>> 0 : 20261201;
+const random = createRandom(seed);
+const world = createWorld(random);
+const input = createInput(window, canvas);
 
-window.addEventListener('resize', resize);
-resize();
+const shotParam = new URLSearchParams(location.search).get('shot');
 
 let last = performance.now();
 let accumulator = 0;
@@ -36,18 +28,37 @@ let accumulator = 0;
 function frame(now) {
   const delta = Math.min((now - last) / 1000, 0.25);
   last = now;
-  accumulator += delta;
-  while (accumulator >= STEP) {
-    world.step(input.dir(), input.takeActions());
-    accumulator -= STEP;
+
+  if (shotParam) {
+    if (stageShot(world, renderer, shotParam, input)) {
+      window.__shotReady = true;
+      return;
+    }
   }
+
+  const actions = input.takeActions();
+  if (actions & ACTION_CONFIRM) {
+    if (world.screen === SCREEN_TITLE || world.screen === SCREEN_OVER) world.start();
+    else if (world.screen === SCREEN_PAUSED) world.resume();
+  }
+  if (actions & ACTION_PAUSE && world.screen === SCREEN_PLAY) world.pause();
+  else if (actions & ACTION_PAUSE && world.screen === SCREEN_PAUSED) world.resume();
+
+  if (world.screen === SCREEN_PLAY) {
+    accumulator += delta;
+    let steps = 0;
+    while (accumulator >= STEP && steps < 5) {
+      world.step(input.held, input.pointerX());
+      accumulator -= STEP;
+      steps += 1;
+    }
+    if (steps === 5) accumulator = 0;
+  } else {
+    accumulator = 0;
+  }
+
   renderer.draw(world);
-  status.textContent = `${world.screen} ${world.score} ${world.lives} ${world.level}`;
   requestAnimationFrame(frame);
 }
 
-if (shot && stageShot(world, renderer, shot, input)) {
-  window.__shotReady = true;
-} else {
-  requestAnimationFrame(frame);
-}
+requestAnimationFrame(frame);

@@ -11,82 +11,109 @@ export const SCREEN_OVER = 'over';
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
 
-  function draw(world) {
+  function clear() {
     ctx.fillStyle = PALETTE.background;
     ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+    ctx.strokeStyle = PALETTE.grid;
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= FIELD.width; x += 32) {
+      ctx.beginPath();
+      ctx.moveTo(x + 0.5, 0);
+      ctx.lineTo(x + 0.5, FIELD.height);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= FIELD.height; y += 32) {
+      ctx.beginPath();
+      ctx.moveTo(0, y + 0.5);
+      ctx.lineTo(FIELD.width, y + 0.5);
+      ctx.stroke();
+    }
+  }
 
-    ctx.fillStyle = PALETTE.field;
-    ctx.fillRect(0, 0, FIELD.width, FIELD.height);
-
-    drawBricks(world);
-    drawBalls(world);
-    drawPaddle(world);
-    drawHud(world);
-
-    if (world.screen === SCREEN_TITLE) drawTitle(world);
-    if (world.screen === SCREEN_PAUSED) drawPanel(world, 'PAUSED', 'press P to resume');
-    if (world.screen === SCREEN_OVER) drawGameOver(world);
+  function drawHud(world) {
+    ctx.font = FONT;
+    ctx.fillStyle = PALETTE.text;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(`SCORE ${String(world.score).padStart(6, '0')}`, 24, 24);
+    ctx.textAlign = 'right';
+    ctx.fillText(`WAVE ${String(world.level).padStart(2, '0')}`, FIELD.width - 24, 24);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = PALETTE.dim;
+    ctx.fillText(`LIVES `, 24, FIELD.height - 34);
+    ctx.fillStyle = PALETTE.paddle;
+    for (let i = 0; i < world.lives; i += 1) {
+      ctx.fillRect(92 + i * 26, FIELD.height - 34, 18, 18);
+    }
   }
 
   function drawBricks(world) {
     for (const brick of world.bricks) {
-      if (!brick.alive) continue;
+      if (brick.dead) continue;
       ctx.fillStyle = brick.color;
-      ctx.fillRect(brick.x, brick.y, brick.width, brick.height);
+      ctx.fillRect(brick.x, brick.y, BRICK.width, BRICK.height);
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      ctx.fillRect(brick.x, brick.y, BRICK.width, 4);
     }
+  }
+
+  function drawPaddle(world) {
+    const p = world.paddle;
+    ctx.fillStyle = PALETTE.paddle;
+    ctx.fillRect(p.x, p.y, PLAYER.width, PLAYER.height);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(p.x, p.y, PLAYER.width, 4);
   }
 
   function drawBalls(world) {
     for (const ball of world.balls) {
-      ctx.fillStyle = BALL.color;
       ctx.beginPath();
+      ctx.fillStyle = PALETTE.ball;
       ctx.arc(ball.x, ball.y, BALL.radius, 0, Math.PI * 2);
       ctx.fill();
     }
   }
 
-  function drawPaddle(world) {
-    ctx.fillStyle = PLAYER.color;
-    ctx.fillRect(world.paddle.x - PLAYER.width / 2, PLAYER.y, PLAYER.width, PLAYER.height);
-  }
-
-  function drawHud(world) {
-    ctx.fillStyle = PALETTE.text;
-    ctx.font = FONT;
-    ctx.textAlign = 'left';
-    ctx.fillText(`SCORE ${world.score}`, 24, 44);
-    ctx.fillText(`LIVES ${world.lives}`, FIELD.width - 160, 44);
-    ctx.fillText(`WAVE ${world.level}`, FIELD.width / 2 - 40, 44);
-  }
-
-  function drawTitle(world) {
-    ctx.fillStyle = 'rgba(5, 6, 15, 0.82)';
+  function drawPanel(title, lines) {
+    ctx.fillStyle = 'rgba(5,6,15,0.82)';
     ctx.fillRect(0, 0, FIELD.width, FIELD.height);
-    ctx.fillStyle = PALETTE.accent;
-    ctx.font = 'bold 72px "Courier New", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('NEON BREAKER', FIELD.width / 2, 300);
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 64px "Segoe UI", Arial, sans-serif';
     ctx.fillStyle = PALETTE.text;
+    ctx.fillText(title, FIELD.width / 2, FIELD.height / 2 - 90);
     ctx.font = FONT;
-    ctx.fillText('press SPACE to start', FIELD.width / 2, 380);
-    ctx.fillText('arrows or mouse to steer', FIELD.width / 2, 420);
+    ctx.fillStyle = PALETTE.dim;
+    for (let i = 0; i < lines.length; i += 1) {
+      ctx.fillText(lines[i], FIELD.width / 2, FIELD.height / 2 + i * 36);
+    }
   }
 
-  function drawPanel(world, title, subtitle) {
-    ctx.fillStyle = 'rgba(5, 6, 15, 0.72)';
-    ctx.fillRect(0, 0, FIELD.width, FIELD.height);
-    ctx.fillStyle = PALETTE.accent;
-    ctx.font = 'bold 56px "Courier New", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(title, FIELD.width / 2, 340);
-    ctx.fillStyle = PALETTE.text;
-    ctx.font = FONT;
-    ctx.fillText(subtitle, FIELD.width / 2, 400);
-  }
-
-  function drawGameOver(world) {
-    drawPanel(world, 'GAME OVER', `final score ${world.score}`);
-  }
-
-  return { draw };
+  return {
+    draw(world) {
+      clear();
+      if (world.screen === SCREEN_TITLE) {
+        drawPanel('NEON BREAKER', [
+          'Move with  A / D  or the arrows',
+          'or move the mouse',
+          'Space or Enter to start',
+          'P pauses',
+        ]);
+        return;
+      }
+      drawHud(world);
+      drawBricks(world);
+      drawPaddle(world);
+      drawBalls(world);
+      if (world.screen === SCREEN_PAUSED) {
+        drawPanel('PAUSED', ['P or Space resumes']);
+      } else if (world.screen === SCREEN_OVER) {
+        drawPanel('GAME OVER', [
+          `Final score  ${world.score}`,
+          `Wave reached  ${world.level}`,
+          'Space or Enter to play again',
+        ]);
+      }
+    },
+  };
 }
