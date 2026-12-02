@@ -11,31 +11,18 @@ import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
  */
 export function stageShot(world, renderer, shot, input) {
   if (shot === 'start') {
-    world.reset();
     renderer.draw(world, SCREEN_TITLE);
     return true;
   }
-  if (shot === 'play') {
-    world.reset();
-    for (let i = 0; i < 240; i++) {
-      const ball = world.balls[0];
-      input.direction = Math.sign(ball.x - (world.player.x + PLAYER.width / 2));
-      world.step(input.direction);
-    }
-    renderer.draw(world, SCREEN_PLAY);
-    return true;
+
+  const steps = shot === 'play' ? 240 : 900;
+  for (let i = 0; i < steps; i += 1) {
+    input.dir = Math.sign(world.ballX - world.paddleX) || 1;
+    world.step(input);
+    if (world.lives <= 0) break;
   }
-  if (shot === 'end') {
-    world.reset();
-    world.lives = 1;
-    for (let i = 0; i < 900; i++) {
-      const ball = world.balls[0];
-      input.direction = Math.sign(ball.x - (world.player.x + PLAYER.width / 2));
-      world.step(input.direction);
-      if (world.screen === SCREEN_OVER) break;
-    }
-    renderer.draw(world, SCREEN_OVER);
-    return true;
-  }
-  return false;
+
+  const screen = world.lives <= 0 ? SCREEN_OVER : SCREEN_PLAY;
+  renderer.draw(world, screen);
+  return true;
 }

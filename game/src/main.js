@@ -12,49 +12,39 @@ import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE }
 import { stageShot } from './shots.js';
 
 const params = new URLSearchParams(location.search);
-const seed = Number(params.get('seed') || 1) || 1;
+const seed = Number(params.get('seed') || 1);
 const shot = params.get('shot');
 
 const canvas = document.getElementById('game');
 const renderer = createRenderer(canvas);
-const input = createInput(window);
+const input = createInput(canvas);
 const random = createRandom(seed);
 const world = createWorld(random);
 
 let screen = SCREEN_TITLE;
-let accumulator = 0;
 let last = performance.now();
+let acc = 0;
+
+if (shot && stageShot(world, renderer, shot, input)) {
+  window.__shotReady = true;
+}
 
 function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.25);
   last = now;
+  acc += dt;
 
-  if (shot) {
-    if (stageShot(world, renderer, shot, input)) {
-      window.__shotReady = true;
-      return;
-    }
-    requestAnimationFrame(frame);
-    return;
-  }
-
-  const action = input.take();
-  if (action & ACTION_CONFIRM) {
-    if (screen === SCREEN_TITLE || screen === SCREEN_OVER) {
+  while (acc >= STEP) {
+    acc -= STEP;
+    const actions = input.takeActions();
+    if (screen === SCREEN_TITLE && (actions & ACTION_CONFIRM)) screen = SCREEN_PLAY;
+    else if (screen === SCREEN_OVER && (actions & ACTION_CONFIRM)) {
       world.reset();
       screen = SCREEN_PLAY;
-    }
-  }
-  if (action & ACTION_PAUSE && screen === SCREEN_PLAY) screen = SCREEN_PAUSED;
-  else if (action & ACTION_PAUSE && screen === SCREEN_PAUSED) screen = SCREEN_PLAY;
-
-  if (screen === SCREEN_PLAY) {
-    accumulator += dt;
-    while (accumulator >= STEP) {
-      accumulator -= STEP;
-      world.step(input.direction);
-      if (world.screen === SCREEN_OVER) screen = SCREEN_OVER;
-    }
+    } else if (screen === SCREEN_PLAY) {
+      if (actions & ACTION_PAUSE) screen = SCREEN_PAUSED;
+      else world.step(input);
+    } else if (screen === SCREEN_PAUSED && (actions & ACTION_PAUSE)) screen = SCREEN_PLAY;
   }
 
   renderer.draw(world, screen);

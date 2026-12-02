@@ -10,40 +10,35 @@ export const PLAYER = {
   width: 96,
   height: 22,
   speed: 620,
-  color: '#39d0ff',
+  y: FIELD.groundY - 22,
 };
 
-export const BALL = {
-  radius: 9,
-  speed: 520,
-  color: '#ffffff',
-};
+export const BALL = { radius: 9, speed: 460, maxSpeed: 760 };
 
 export const BRICK = {
   rows: 6,
-  cols: 12,
-  width: 92,
-  height: 26,
-  gap: 8,
+  cols: 10,
+  width: 108,
+  height: 30,
+  gapX: 12,
+  gapY: 10,
   top: 96,
-  colors: ['#ff3b6b', '#ff8a3b', '#ffd23b', '#5bff7a', '#3bd0ff', '#b46bff'],
 };
 
 export const LIVES = 3;
 
-export const LEVEL = {
-  startRows: 4,
-  maxRows: BRICK.rows,
-  speedBonus: 40,
-};
+export const LEVEL = { bricksPerHit: 1, speedGain: 24 };
+
+export const POOL_SIZE = 4;
 
 export const PALETTE = {
   backdrop: '#05060f',
-  field: '#0b0d1c',
-  text: '#e8ecff',
-  dim: '#8b93b8',
+  field: '#0b0e1d',
+  paddle: '#39d0ff',
+  ball: '#f5f7ff',
+  brick: ['#ff3d81', '#ff7a3d', '#ffd23d', '#7dff5a', '#39d0ff', '#9d6bff'],
+  hud: '#e8ecff',
+  panel: '#0d1226',
 };
 
-export const FONT = 'bold 22px "Segoe UI", system-ui, sans-serif';
-
-export const POOL_SIZE = 8;
+export const FONT = '16px "Segoe UI", system-ui, sans-serif';

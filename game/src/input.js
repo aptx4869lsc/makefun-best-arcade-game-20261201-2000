@@ -11,43 +11,44 @@ const CONFIRM = new Set(['Space', 'Enter']);
 const PAUSE = new Set(['KeyP', 'Escape']);
 
 /**
- * Creates an input state bound to one window.
- * @returns {{direction: number, take: () => number, dispose: () => void}}
+ * Creates an input state bound to one canvas.
+ * @param {HTMLCanvasElement} canvas
  */
-export function createInput(target) {
-  let direction = 0;
-  let queued = 0;
-  const keys = new Set();
+export function createInput(canvas) {
+  const state = { dir: 0, actions: 0 };
 
   const onKeyDown = (event) => {
-    if (event.repeat) return;
-    if (event.code === 'Space' || event.code === 'ArrowLeft' || event.code === 'ArrowRight') event.preventDefault();
-    keys.add(event.code);
-    if (CONFIRM.has(event.code)) queued |= ACTION_CONFIRM;
-    if (PAUSE.has(event.code)) queued |= ACTION_PAUSE;
-    recompute();
+    if (LEFT.has(event.code)) state.dir = -1;
+    else if (RIGHT.has(event.code)) state.dir = 1;
+    if (CONFIRM.has(event.code)) state.actions |= ACTION_CONFIRM;
+    if (PAUSE.has(event.code)) state.actions |= ACTION_PAUSE;
+    if (event.code.startsWith('Arrow') || event.code === 'Space') event.preventDefault();
   };
 
   const onKeyUp = (event) => {
-    keys.delete(event.code);
-    recompute();
+    if (LEFT.has(event.code) || RIGHT.has(event.code)) state.dir = 0;
   };
 
-  const recompute = () => {
-    const left = [...LEFT].some((code) => keys.has(code));
-    const right = [...RIGHT].some((code) => keys.has(code));
-    direction = (right ? 1 : 0) - (left ? 1 : 0);
+  const onPointer = (event) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = ((event.clientX - rect.left) / rect.width) * FIELD.width;
+    state.pointerX = x;
   };
 
-  target.addEventListener('keydown', onKeyDown);
-  target.addEventListener('keyup', onKeyUp);
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  canvas.addEventListener('pointermove', onPointer);
+  canvas.addEventListener('pointerdown', onPointer);
 
   return {
-    get direction() { return direction; },
-    take() { const value = queued; queued = 0; return value; },
-    dispose() {
-      target.removeEventListener('keydown', onKeyDown);
-      target.removeEventListener('keyup', onKeyUp);
+    get dir() { return state.dir; },
+    get pointerX() { return state.pointerX; },
+    takeActions() {
+      const actions = state.actions;
+      state.actions = 0;
+      return actions;
     },
   };
 }
+
+import { FIELD } from './config.js';
