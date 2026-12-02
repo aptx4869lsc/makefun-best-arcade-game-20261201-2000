@@ -20,23 +20,27 @@ const types = {
   '.svg': 'image/svg+xml',
 };
 
-const server = createServer((req, res) => {
-  const path = normalize(decodeURIComponent(new URL(req.url, 'http://localhost').pathname));
-  const file = resolve(root, '.' + path);
-  if (!file.startsWith(root + sep) && file !== root) {
-    res.writeHead(403).end('forbidden');
+createServer((request, response) => {
+  const url = decodeURIComponent(request.url.split('?')[0]);
+  const path = normalize(join(root, url));
+  if (path !== root && !path.startsWith(root + sep)) {
+    response.writeHead(403).end('forbidden');
     return;
   }
   try {
-    const info = statSync(file);
-    if (!info.isFile()) throw new Error('not a file');
-    res.writeHead(200, { 'content-type': types[extname(file)] || 'application/octet-stream' });
-    createReadStream(file).pipe(res);
+    const stat = statSync(path);
+    if (!stat.isFile()) {
+      response.writeHead(404).end('not found');
+      return;
+    }
+    response.writeHead(200, {
+      'Content-Type': types[extname(path)] || 'application/octet-stream',
+      'Content-Length': stat.size,
+    });
+    createReadStream(path).pipe(response);
   } catch {
-    res.writeHead(404).end('not found');
+    response.writeHead(404).end('not found');
   }
-});
-
-server.listen(port, () => {
-  console.log(`Neon Breaker served at http://localhost:${port}/`);
+}).listen(port, () => {
+  console.log(`serving game/ at http://localhost:${port}/`);
 });

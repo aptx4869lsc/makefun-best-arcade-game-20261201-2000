@@ -13,40 +13,69 @@ const PAUSE = new Set(['KeyP', 'Escape']);
 /**
  * Creates an input state bound to one canvas.
  * @param {HTMLCanvasElement} canvas
+ * @returns {{direction: number, takeAction: (mask: number) => boolean, dispose: () => void}}
  */
 export function createInput(canvas) {
-  const state = { dir: 0, actions: 0 };
+  let direction = 0;
+  let queued = 0;
+  const keys = new Set();
 
   const onKeyDown = (event) => {
-    if (LEFT.has(event.code)) state.dir = -1;
-    else if (RIGHT.has(event.code)) state.dir = 1;
-    if (CONFIRM.has(event.code)) state.actions |= ACTION_CONFIRM;
-    if (PAUSE.has(event.code)) state.actions |= ACTION_PAUSE;
-    if (event.code.startsWith('Arrow') || event.code === 'Space') event.preventDefault();
+    if (event.repeat) return;
+    keys.add(event.code);
+    if (CONFIRM.has(event.code)) queued |= ACTION_CONFIRM;
+    if (PAUSE.has(event.code)) queued |= ACTION_PAUSE;
+    if (LEFT.has(event.code) || RIGHT.has(event.code)) event.preventDefault();
+    refresh();
   };
-
   const onKeyUp = (event) => {
-    if (LEFT.has(event.code) || RIGHT.has(event.code)) state.dir = 0;
+    keys.delete(event.code);
+    refresh();
   };
-
-  const onPointer = (event) => {
+  const onPointerMove = (event) => {
     const rect = canvas.getBoundingClientRect();
     const x = ((event.clientX - rect.left) / rect.width) * FIELD.width;
-    state.pointerX = x;
+    pointerX = Math.max(0, Math.min(FIELD.width, x));
+    usingPointer = true;
+  };
+  const onPointerDown = () => {
+    queued |= ACTION_CONFIRM;
   };
 
-  window.addEventListener('keydown', onKeyDown);
+  let pointerX = FIELD.width / 2;
+  let usingPointer = false;
+
+  function refresh() {
+    direction = 0;
+    if (keys.has('ArrowLeft') || keys.has('KeyA')) direction -= 1;
+    if (keys.has('ArrowRight') || keys.has('KeyD')) direction += 1;
+  }
+
+  canvas.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
-  canvas.addEventListener('pointermove', onPointer);
-  canvas.addEventListener('pointerdown', onPointer);
+  canvas.addEventListener('pointermove', onPointerMove);
+  canvas.addEventListener('pointerdown', onPointerDown);
 
   return {
-    get dir() { return state.dir; },
-    get pointerX() { return state.pointerX; },
-    takeActions() {
-      const actions = state.actions;
-      state.actions = 0;
-      return actions;
+    get direction() {
+      return direction;
+    },
+    get pointerX() {
+      return pointerX;
+    },
+    get usingPointer() {
+      return usingPointer;
+    },
+    takeAction(mask) {
+      const taken = (queued & mask) !== 0;
+      queued &= ~mask;
+      return taken;
+    },
+    dispose() {
+      canvas.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerdown', onPointerDown);
     },
   };
 }

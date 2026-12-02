@@ -13,53 +13,45 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-/** Counts the regular files under one directory, recursively. */
-function countFiles(dir) {
-  let n = 0;
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) n += countFiles(full);
-    else if (entry.isFile()) n += 1;
-  }
-  return n;
-}
-
-/** Sums the bytes of the regular files under one directory, recursively. */
-function sumBytes(dir) {
-  let n = 0;
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) n += sumBytes(full);
-    else if (entry.isFile()) n += statSync(full).size;
-  }
-  return n;
-}
-
 /**
- * Writes the dossier JSON the judge reads.
+ * Builds the dossier JSON the judge reads: the tree's file count and byte total, the game
+ * folder's, the screenshots' and the text files' sizes, and the screenshots' names.
  * @param {string} outputDir
- * @param {{text_max_bytes:number, screenshots:{max:number,max_bytes:number}, game_max_files:number, game_max_bytes:number}} limits
- * @returns {string}
+ * @param {{text_max_bytes: number, screenshots: {max: number, max_bytes: number}, game_max_files: number, game_max_bytes: number}} limits
  */
 export function buildDossier(outputDir, limits) {
-  const gameDir = join(outputDir, 'game');
-  const shotsDir = join(outputDir, 'screenshots');
-  const shots = readdirSync(shotsDir).filter((name) => /\.(png|jpe?g)$/i.test(name));
-  const dossier = {
+  const walk = (dir) => {
+    const out = [];
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) out.push(...walk(full));
+      else out.push({ path: full, bytes: statSync(full).size });
+    }
+    return out;
+  };
+
+  const files = walk(outputDir);
+  const game = files.filter((f) => f.path.startsWith(join(outputDir, 'game')));
+  const shots = files.filter((f) => f.path.startsWith(join(outputDir, 'screenshots')));
+  const text = files.filter((f) => f.bytes <= limits.text_max_bytes && /\.(md|json|txt|js|ts|html)$/.test(f.path));
+
+  return {
+    output_dir: outputDir,
+    limits,
+    totals: {
+      files: files.length,
+      bytes: files.reduce((sum, f) => sum + f.bytes, 0),
+    },
     game: {
-      files: countFiles(gameDir),
-      bytes: sumBytes(gameDir),
-      limits: { files: limits.game_max_files, bytes: limits.game_max_bytes },
+      files: game.length,
+      bytes: game.reduce((sum, f) => sum + f.bytes, 0),
+      within_caps: game.length <= limits.game_max_files && game.reduce((sum, f) => sum + f.bytes, 0) <= limits.game_max_bytes,
     },
     screenshots: {
       count: shots.length,
-      bytes: shots.reduce((n, name) => n + statSync(join(shotsDir, name)).size, 0),
-      limits: { max: limits.screenshots.max, bytes: limits.screenshots.max_bytes },
+      names: shots.map((f) => f.path.split(/[\\/]/).pop()),
+      within_caps: shots.length <= limits.screenshots.max && shots.every((f) => f.bytes <= limits.screenshots.max_bytes),
     },
-    text: {
-      bytes: readFileSync(join(outputDir, 'dossier.json'), 'utf8').length,
-      limit: limits.text_max_bytes,
-    },
+    text_files: text.map((f) => ({ path: f.path, bytes: f.bytes })),
   };
-  return JSON.stringify(dossier, null, 2);
 }

@@ -11,88 +11,69 @@ export const SCREEN_OVER = 'over';
 /**
  * Creates a renderer bound to one canvas.
  * @param {HTMLCanvasElement} canvas
+ * @returns {{draw: (world: object, screen: string) => void}}
  */
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
   let scale = 1;
+  let offsetX = 0;
+  let offsetY = 0;
 
   function resize() {
     const dpr = window.devicePixelRatio || 1;
     canvas.width = Math.round(window.innerWidth * dpr);
     canvas.height = Math.round(window.innerHeight * dpr);
     scale = Math.min(canvas.width / FIELD.width, canvas.height / FIELD.height);
+    offsetX = (canvas.width - FIELD.width * scale) / 2;
+    offsetY = (canvas.height - FIELD.height * scale) / 2;
   }
 
   window.addEventListener('resize', resize);
   resize();
 
-  function draw(world, screen) {
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = PALETTE.backdrop;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  return {
+    draw(world, screen) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = PALETTE.background;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.setTransform(scale, 0, 0, scale, offsetX, offsetY);
 
-    ctx.setTransform(scale, 0, 0, scale,
-      (canvas.width - FIELD.width * scale) / 2,
-      (canvas.height - FIELD.height * scale) / 2);
+      for (const brick of world.bricks) {
+        if (!brick.alive) continue;
+        ctx.fillStyle = brick.color;
+        ctx.fillRect(brick.x, brick.y, brick.width, brick.height);
+      }
 
-    ctx.fillStyle = PALETTE.field;
-    ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+      ctx.fillStyle = PLAYER.color;
+      ctx.fillRect(world.player.x, world.player.y, PLAYER.width, PLAYER.height);
 
-    if (screen === SCREEN_TITLE) {
-      drawPanel(world, 'NEON BREAKER', 'Arrow keys or the mouse steer the paddle', 'Space to start');
-      return;
-    }
+      for (const ball of world.balls) {
+        ctx.beginPath();
+        ctx.fillStyle = BALL.color;
+        ctx.arc(ball.x, ball.y, BALL.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
-    drawBricks(world);
-    drawPaddle(world);
-    drawBall(world);
-    drawHud(world);
+      ctx.font = FONT;
+      ctx.fillStyle = PALETTE.text;
+      ctx.textBaseline = 'top';
+      ctx.fillText(`SCORE ${world.score}`, 24, 24);
+      ctx.fillText(`LIVES ${world.lives}/${LIVES}`, 24, 48);
+      ctx.fillText(`LEVEL ${world.level}`, FIELD.width - 120, 24);
 
-    if (screen === SCREEN_PAUSED) drawPanel(world, 'PAUSED', 'P or Esc to resume');
-    if (screen === SCREEN_OVER) drawPanel(world, 'GAME OVER', `Score ${world.score}`, 'Space to restart');
-  }
-
-  function drawBricks(world) {
-    for (const brick of world.bricks) {
-      if (!brick.alive) continue;
-      ctx.fillStyle = PALETTE.brick[brick.row % PALETTE.brick.length];
-      ctx.fillRect(brick.x, brick.y, BRICK.width, BRICK.height);
-    }
-  }
-
-  function drawPaddle(world) {
-    ctx.fillStyle = PALETTE.paddle;
-    ctx.fillRect(world.paddleX - PLAYER.width / 2, PLAYER.y, PLAYER.width, PLAYER.height);
-  }
-
-  function drawBall(world) {
-    ctx.fillStyle = PALETTE.ball;
-    ctx.beginPath();
-    ctx.arc(world.ballX, world.ballY, BALL.radius, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  function drawHud(world) {
-    ctx.fillStyle = PALETTE.hud;
-    ctx.font = FONT;
-    ctx.textBaseline = 'top';
-    ctx.fillText(`Score ${world.score}`, 16, 16);
-    ctx.fillText(`Lives ${world.lives}`, 16, 40);
-    ctx.fillText(`Level ${world.level}`, FIELD.width - 110, 16);
-  }
-
-  function drawPanel(world, title, subtitle, hint) {
-    ctx.fillStyle = PALETTE.panel;
-    ctx.fillRect(FIELD.width / 2 - 260, 240, 520, 200);
-    ctx.fillStyle = PALETTE.hud;
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 34px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(title, FIELD.width / 2, 280);
-    ctx.font = FONT;
-    ctx.fillText(subtitle, FIELD.width / 2, 340);
-    if (hint) ctx.fillText(hint, FIELD.width / 2, 380);
-    ctx.textAlign = 'left';
-  }
-
-  return { draw };
+      if (screen !== SCREEN_PLAY) {
+        ctx.fillStyle = PALETTE.panel;
+        ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = PALETTE.accent;
+        ctx.font = '48px "Courier New", monospace';
+        const title = screen === SCREEN_TITLE ? 'NEON BREAKER' : screen === SCREEN_PAUSED ? 'PAUSED' : 'GAME OVER';
+        ctx.fillText(title, FIELD.width / 2, FIELD.height / 2 - 60);
+        ctx.font = FONT;
+        ctx.fillStyle = PALETTE.text;
+        ctx.fillText('Space / Enter to start', FIELD.width / 2, FIELD.height / 2 + 20);
+        ctx.textAlign = 'left';
+      }
+    },
+  };
 }
