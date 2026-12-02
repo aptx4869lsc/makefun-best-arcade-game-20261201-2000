@@ -26,20 +26,21 @@ const types = {
 };
 
 createServer((req, res) => {
-  const urlPath = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
-  const filePath = normalize(join(root, urlPath));
-  if (!filePath.startsWith(root + sep) && filePath !== root) {
+  const path = decodeURIComponent((req.url || '/').split('?')[0]);
+  const rel = normalize(`.${{ pathname: path }}}`);
+  const full = resolve(root, rel);
+  if (full !== root && !full.startsWith(root + sep)) {
     res.writeHead(403).end('forbidden');
     return;
   }
   try {
-    const stat = statSync(filePath);
+    const stat = statSync(full);
     if (!stat.isFile()) throw new Error('not a file');
-    res.writeHead(200, { 'content-type': types[extname(filePath)] || 'application/octet-stream' });
-    createReadStream(filePath).pipe(res);
+    res.writeHead(200, { 'Content-Type': types[extname(full).toLowerCase()] || 'application/octet-stream' });
+    createReadStream(full).pipe(res);
   } catch {
     res.writeHead(404).end('not found');
   }
 }).listen(port, () => {
-  console.log(`serving ${root} at http://localhost:${port}`);
+  console.log(`serving ${root} at http://localhost:${port}/`);
 });

@@ -11,14 +11,9 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const outputDir = process.env.MAKFUN_OUTPUT_DIR || '/output';
 
-const gameDir = resolve(here, 'game');
-const shotsDir = resolve(here, 'screenshots');
-const outGame = join(outputDir, 'game');
-const outShots = join(outputDir, 'screenshots');
-
 mkdirSync(outputDir, { recursive: true });
-cpSync(gameDir, outGame, { recursive: true });
-cpSync(shotsDir, outShots, { recursive: true });
+cpSync(join(here, 'game'), join(outputDir, 'game'), { recursive: true });
+cpSync(join(here, 'screenshots'), join(outputDir, 'screenshots'), { recursive: true });
 
 writeFileSync(
   join(outputDir, 'dossier.json'),
@@ -29,7 +24,3 @@ writeFileSync(
     game_max_bytes: 50331648,
   }),
 );
-
-console.log(`game -> ${outGame}`);
-console.log(`screenshots -> ${outShots}`);
-console.log(`dossier -> ${join(outputDir, 'dossier.json')}`);
