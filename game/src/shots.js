@@ -5,47 +5,32 @@ import { FIELD, PLAYER, STEP } from './config.js';
 import { createWorld } from './world.js';
 import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 
+/**
+ * Stages one screenshot scene and paints it.
+ * @returns {boolean} true when the scene is ready to capture.
+ */
 export function stageShot(world, renderer, shot, input) {
   if (shot === 'start') {
     world.screen = SCREEN_TITLE;
     renderer.draw(world);
     return true;
   }
-  if (shot === 'play') {
+  if (shot === 'play' || shot === 'end') {
     world.start();
-    for (let i = 0; i < 90; i += 1) {
-      autopilot(world);
-      world.step(input.held, input.pointerX());
-    }
     world.screen = SCREEN_PLAY;
-    renderer.draw(world);
-    return true;
-  }
-  if (shot === 'end') {
-    world.start();
-    for (let i = 0; i < 90; i += 1) {
-      autopilot(world);
-      world.step(input.held, input.pointerX());
+    for (let i = 0; i < 260; i += 1) {
+      const ball = world.balls[0];
+      const target = ball ? ball.x : FIELD.width / 2;
+      const dir = target > world.paddle.x + 12 ? 1 : target < world.paddle.x - 12 ? -1 : 0;
+      world.step(STEP, dir, null, 0);
+      if (world.screen === SCREEN_OVER) break;
     }
-    world.lives = 0;
-    world.screen = SCREEN_OVER;
+    if (shot === 'end' && world.screen !== SCREEN_OVER) {
+      world.lives = 0;
+      world.screen = SCREEN_OVER;
+    }
     renderer.draw(world);
     return true;
   }
   return false;
-}
-
-function autopilot(world) {
-  const ball = world.balls[0];
-  if (!ball) return;
-  const target = ball.x;
-  const center = world.paddle.x + PLAYER.width / 2;
-  const diff = target - center;
-  if (Math.abs(diff) > 6) {
-    input.held.left = diff < 0;
-    input.held.right = diff > 0;
-  } else {
-    input.held.left = false;
-    input.held.right = false;
-  }
 }

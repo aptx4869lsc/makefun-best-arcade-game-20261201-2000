@@ -11,19 +11,21 @@ const CONFIRM = new Set(['Space', 'Enter']);
 const PAUSE = new Set(['KeyP', 'Escape']);
 
 /**
- * @param {Window} win
- * @param {HTMLElement} target
+ * Creates an input reader bound to one window.
+ * @param {{addEventListener: Function, removeEventListener: Function}} target
+ * @param {{clientX: number, clientY: number}} pointer
  */
-export function createInput(win, target) {
+export function createInput(target, pointer) {
   const held = { left: false, right: false };
-  const queued = { confirm: false, pause: false };
+  const queued = { actions: 0 };
+  let pointerX = null;
 
   function onKeyDown(event) {
+    if (event.repeat) return;
     if (LEFT.has(event.code)) held.left = true;
     else if (RIGHT.has(event.code)) held.right = true;
-    else if (CONFIRM.has(event.code)) queued.confirm = true;
-    else if (PAUSE.has(event.code)) queued.pause = true;
-    if (event.code.startsWith('Arrow') || event.code === 'Space') event.preventDefault();
+    else if (CONFIRM.has(event.code)) queued.actions |= ACTION_CONFIRM;
+    else if (PAUSE.has(event.code)) queued.actions |= ACTION_PAUSE;
   }
 
   function onKeyUp(event) {
@@ -32,33 +34,39 @@ export function createInput(win, target) {
   }
 
   function onPointerMove(event) {
-    const rect = target.getBoundingClientRect();
-    const x = ((event.clientX - rect.left) / rect.width) * FIELD_W;
-    if (x < 0) x = 0;
-    if (x > FIELD_W) x = FIELD_W;
-    pointerX = x;
+    pointerX = event.clientX;
   }
 
-  let pointerX = -1;
-  const FIELD_W = 1280;
-
-  win.addEventListener('keydown', onKeyDown);
-  win.addEventListener('keyup', onKeyUp);
+  target.addEventListener('keydown', onKeyDown);
+  target.addEventListener('keyup', onKeyUp);
   target.addEventListener('pointermove', onPointerMove);
 
   return {
-    held,
-    pointerX: () => pointerX,
+    /** Steer direction this frame: -1 left, 1 right, 0 still. */
+    direction() {
+      if (held.left) return -1;
+      if (held.right) return 1;
+      return 0;
+    },
+    /** The pointer's last known x in playfield pixels, or null when the mouse never moved. */
+    pointerX() {
+      return pointerX;
+    },
+    /** Takes and clears the queued one-shot actions. */
     takeActions() {
-      const actions = (queued.confirm ? ACTION_CONFIRM : 0) | (queued.pause ? ACTION_PAUSE : 0);
-      queued.confirm = false;
-      queued.pause = false;
+      const actions = queued.actions;
+      queued.actions = 0;
       return actions;
     },
-    dispose() {
-      win.removeEventListener('keydown', onKeyDown);
-      win.removeEventListener('keyup', onKeyUp);
-      target.removeEventListener('pointermove', onPointerMove);
+    /** True when the pointer steers the paddle this frame. */
+    usesPointer() {
+      return pointerX !== null;
+    },
+    /** Clears held state, so a key released while unfocused cannot stick. */
+    release() {
+      held.left = false;
+      held.right = false;
+      pointerX = null;
     },
   };
 }

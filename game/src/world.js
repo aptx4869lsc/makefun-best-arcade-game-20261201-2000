@@ -7,144 +7,176 @@ export const EVENT_LOST = 1;
 export const EVENT_BRICK = 2;
 export const EVENT_LEVEL = 4;
 
+/**
+ * Creates a fresh game world driven by one seeded random source.
+ * @param {() => number} random
+ */
 export function createWorld(random) {
   const state = {
     screen: 'title',
     score: 0,
     lives: LIVES,
     level: 1,
-    paddle: { x: (FIELD.width - PLAYER.width) / 2, y: FIELD.groundY - PLAYER.height },
+    paddle: { x: FIELD.width / 2, y: FIELD.groundY - PLAYER.height },
     balls: [],
     bricks: [],
   };
 
-  function buildBricks(level) {
-    const rows = Math.min(LEVEL.startRows + level - 1, BRICK.rows);
-    const totalWidth = BRICK.cols * BRICK.width + (BRICK.cols - 1) * BRICK.gap;
-    const offsetX = (FIELD.width - totalWidth) / 2;
-    const bricks = [];
+  /** Builds the brick wall for the current level. */
+  function buildWall() {
+    const cols = Math.round(BRICK.cols + (state.level - 1) * LEVEL.colsGrow);
+    const rows = Math.round(BRICK.rows + (state.level - 1) * LEVEL.rowsGrow);
+    const totalWidth = cols * BRICK.width + (cols - 1) * BRICK.gap;
+    const left = FIELD.width / 2 - totalWidth / 2;
+    state.bricks = [];
     for (let row = 0; row < rows; row += 1) {
-      for (let col = 0; col < BRICK.cols; col += 1) {
-        bricks.push({
-          x: offsetX + col * (BRICK.width + BRICK.gap),
+      for (let col = 0; col < cols; col += 1) {
+        const tough = random() < BRICK.toughChance;
+        state.bricks.push({
+          x: left + col * (BRICK.width + BRICK.gap),
           y: BRICK.top + row * (BRICK.height + BRICK.gap),
-          color: BRICK.colors[row % BRICK.colors.length],
-          points: BRICK.points[row % BRICK.points.length],
-          dead: false,
+          width: BRICK.width,
+          height: BRICK.height,
+          colour: Math.floor(random() * 5),
+          tough,
+          cracked: false,
+          alive: true,
         });
       }
     }
-    return bricks;
   }
 
-  function launchBall() {
-    const balls = [];
-    for (let i = 0; i < POOL_SIZE; i += 1) {
-      balls.push({
-        x: state.paddle.x + PLAYER.width / 2,
-        y: state.paddle.y - BALL.radius - 2,
-        vx: (random() - 0.5) * 240,
-        vy: -BALL.speed,
-        stuck: true,
-      });
+  /** Launches one ball from the paddle's centre. */
+  function launch() {
+    const angle = -Math.PI / 2 + (random() - 0.5) * 0.6;
+    state.balls = [{
+      x: state.paddle.x,
+      y: state.paddle.y - BALL.radius,
+      vx: Math.cos(angle) * BALL.speed,
+      vy: Math.sin(angle) * BALL.speed,
+    }];
+  }
+
+  /** Clears dead bricks, scores them and rebuilds the wall when the wave is empty. */
+  function settle() {
+    let cleared = false;
+    for (const brick of state.bricks) {
+      if (!brick.alive) continue;
+      brick.alive = false;
+      state.score += brick.tough ? 200 : 100;
+      cleared = true;
     }
-    return balls;
-  }
-
-  function start() {
-    state.screen = 'play';
-    state.score = 0;
-    state.lives = LIVES;
-    state.level = 1;
-    state.paddle.x = (FIELD.width - PLAYER.width) / 2;
-    state.bricks = buildBricks(1);
-    state.balls = launchBall();
-  }
-
-  function pause() {
-    if (state.screen === 'play') state.screen = 'paused';
-  }
-
-  function resume() {
-    if (state.screen === 'paused') state.screen = 'play';
-  }
-
-  function step(held, pointerX) {
-    if (state.screen !== 'play') return 0;
-    let events = 0;
-
-    const dir = (held.right ? 1 : 0) - (held.left ? 1 : 0);
-    if (dir !== 0) state.paddle.x += dir * PLAYER.speed * STEP;
-    if (pointerX >= 0) state.paddle.x = pointerX - PLAYER.width / 2;
-    state.paddle.x = Math.max(0, Math.min(FIELD.width - PLAYER.width, state.paddle.x));
-
-    for (const ball of state.balls) {
-      if (ball.stuck) {
-        ball.x = state.paddle.x + PLAYER.width / 2;
-        ball.y = state.paddle.y - BALL.radius - 2;
-        if (state.balls.every(b => b.stuck) === false && Math.random() < 0.02) ball.stuck = false;
-        continue;
-      }
-
-      ball.x += ball.vx * STEP;
-      ball.y += ball.vy * STEP;
-
-      if (ball.x < BALL.radius) { ball.x = BALL.radius; ball.vx = Math.abs(ball.vx); }
-      if (ball.x > FIELD.width - BALL.radius) { ball.x = FIELD.width - BALL.radius; ball.vx = -Math.abs(ball.vx); }
-      if (ball.y < BALL.radius) { ball.y = BALL.radius; ball.vy = Math.abs(ball.vy); }
-
-      if (ball.vy > 0 &&
-          ball.y + BALL.radius >= state.paddle.y &&
-          ball.y + BALL.radius <= state.paddle.y + PLAYER.height + 12 &&
-          ball.x >= state.paddle.x - BALL.radius &&
-          ball.x <= state.paddle.x + PLAYER.width + BALL.radius) {
-        ball.y = state.paddle.y - BALL.radius;
-        const hit = (ball.x - (state.paddle.x + PLAYER.width / 2)) / (PLAYER.width / 2);
-        const angle = hit * (Math.PI / 3);
-        const speed = Math.min(BALL.maxSpeed, Math.hypot(ball.vx, ball.vy) * BALL.speedUp);
-        ball.vx = speed * Math.sin(angle);
-        ball.vy = -Math.abs(speed * Math.cos(angle));
-        events |= EVENT_BRICK;
-      }
-
-      for (const brick of state.bricks) {
-        if (brick.dead) continue;
-        if (ball.x + BALL.radius > brick.x && ball.x - BALL.radius < brick.x + BRICK.width &&
-            ball.y + BALL.radius > brick.y && ball.y - BALL.radius < brick.y + BRICK.height) {
-          brick.dead = true;
-          state.score += brick.points;
-          events |= EVENT_BRICK;
-          const overlapX = Math.min(ball.x + BALL.radius - brick.x, brick.x + BRICK.width - (ball.x - BALL.radius));
-          const overlapY = Math.min(ball.y + BALL.radius - brick.y, brick.y + BRICK.height - (ball.y - BALL.radius));
-          if (overlapX < overlapY) ball.vx = -ball.vx;
-          else ball.vy = -ball.vy;
-          break;
-        }
-      }
-
-      if (ball.y > FIELD.height + 40) {
-        ball.stuck = true;
-        ball.vx = (random() - 0.5) * 240;
-        ball.vy = -BALL.speed;
-        if (state.balls.every(b => b.stuck)) {
-          state.lives -= 1;
-          events |= EVENT_LOST;
-          if (state.lives <= 0) {
-            state.screen = 'over';
-          }
-        }
-      }
-    }
-
-    if (state.bricks.every(b => b.dead)) {
+    if (cleared) {
       state.level += 1;
-      state.bricks = buildBricks(state.level);
-      state.balls = launchBall();
-      events |= EVENT_LEVEL;
+      buildWall();
+      launch();
     }
-
-    return events;
   }
 
-  return { ...state, start, pause, resume, step };
+  /** Resolves one ball against the walls, paddle and bricks. */
+  function collide(ball) {
+    if (ball.x - BALL.radius < 0) {
+      ball.x = BALL.radius;
+      ball.vx = Math.abs(ball.vx);
+    } else if (ball.x + BALL.radius > FIELD.width) {
+      ball.x = FIELD.width - BALL.radius;
+      ball.vx = -Math.abs(ball.vx);
+    }
+    if (ball.y - BALL.radius < 0) {
+      ball.y = BALL.radius;
+      ball.vy = Math.abs(ball.vy);
+    }
+    const paddleTop = state.paddle.y;
+    if (ball.vy > 0 &&
+        ball.y + BALL.radius >= paddleTop &&
+        ball.y - BALL.radius <= paddleTop + PLAYER.height &&
+        ball.x >= state.paddle.x - PLAYER.width / 2 &&
+        ball.x <= state.paddle.x + PLAYER.width / 2) {
+      ball.y = paddleTop - BALL.radius;
+      const offset = (ball.x - state.paddle.x) / (PLAYER.width / 2);
+      const speed = Math.min(BALL.maxSpeed, Math.hypot(ball.vx, ball.vy) * BALL.speedUp);
+      const angle = -Math.PI / 2 + offset * 1.05;
+      ball.vx = Math.cos(angle) * speed;
+      ball.vy = Math.sin(angle) * speed;
+    }
+    for (const brick of state.bricks) {
+      if (!brick.alive) continue;
+      if (ball.x + BALL.radius < brick.x || ball.x - BALL.radius > brick.x + brick.width ||
+          ball.y + BALL.radius < brick.y || ball.y - BALL.radius > brick.y + brick.height) continue;
+      const overlapX = Math.min(ball.x + BALL.radius - brick.x, brick.x + brick.width - (ball.x - BALL.radius));
+      const overlapY = Math.min(ball.y + BALL.radius - brick.y, brick.y + brick.height - (ball.y - BALL.radius));
+      if (overlapX < overlapY) ball.vx = -ball.vx;
+      else ball.vy = -ball.vy;
+      if (brick.tough) {
+        brick.cracked = true;
+        brick.tough = false;
+      } else {
+        brick.alive = false;
+        state.score += 100;
+      }
+      break;
+    }
+  }
+
+  return {
+    /** Advances one fixed step. Returns event flags for the caller. */
+    step(dt, dir, pointerX, actions) {
+      let events = 0;
+      if (state.screen === 'title' || state.screen === 'over') {
+        if (actions & ACTION_CONFIRM) {
+          state.score = 0;
+          state.lives = LIVES;
+          state.level = 1;
+          state.screen = 'play';
+          buildWall();
+          launch();
+        }
+        return events;
+      }
+      if (state.screen === 'paused') return events;
+
+      const target = pointerX !== null ? pointerX : state.paddle.x + dir * PLAYER.speed * dt;
+      if (pointerX === null) {
+        state.paddle.x += dir * PLAYER.speed * dt;
+      }
+      const half = PLAYER.width / 2 + PLAYER.margin;
+      state.paddle.x = Math.max(half, Math.min(FIELD.width - half, state.paddle.x));
+      if (pointerX !== null) state.paddle.x = Math.max(half, Math.min(FIELD.width - half, pointerX));
+
+      for (const ball of state.balls) {
+        ball.x += ball.vx * dt;
+        ball.y += ball.vy * dt;
+        collide(ball);
+      }
+      settle();
+
+      state.balls = state.balls.filter((ball) => ball.y - BALL.radius < FIELD.height);
+      if (state.balls.length === 0) {
+        state.lives -= 1;
+        events |= EVENT_LOST;
+        if (state.lives <= 0) {
+          state.screen = 'over';
+        } else {
+          launch();
+        }
+      }
+      return events;
+    },
+
+    /** Starts or restarts the run from the title or game-over screen. */
+    start() {
+      state.score = 0;
+      state.lives = LIVES;
+      state.level = 1;
+      state.screen = 'play';
+      buildWall();
+      launch();
+    },
+
+    /** Toggles the paused screen. */
+    togglePause() {
+      if (state.screen === 'play') state.screen = 'paused';
+      else if (state.screen === 'paused') state.screen = 'play';
+    },
+  };
 }
