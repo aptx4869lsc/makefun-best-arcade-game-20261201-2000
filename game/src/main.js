@@ -12,61 +12,56 @@ import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE }
 import { stageShot } from './shots.js';
 
 const canvas = document.getElementById('game');
-const params = new URLSearchParams(location.search);
-const seed = Number(params.get('seed') || 1) || 1;
-const shot = params.get('shot') || '';
-
 const renderer = createRenderer(canvas);
-const input = createInput(canvas);
+const input = createInput(window);
+
+const seedParam = new URLSearchParams(location.search).get('seed');
+const seed = seedParam ? Number(seedParam) >>> 0 : 1;
 const random = createRandom(seed);
-let world = createWorld(random);
+const world = createWorld(random);
+
 let screen = SCREEN_TITLE;
 let acc = 0;
 let last = performance.now();
 
-if (shot) {
-  stageShot(world, renderer, shot, input);
-} else {
-  requestAnimationFrame(loop);
+const shotParam = new URLSearchParams(location.search).get('shot');
+
+if (shotParam && stageShot(world, renderer, shotParam, input)) {
+  window.__shotReady = true;
 }
 
-function loop(now) {
-  const dt = Math.min(0.25, (now - last) / 1000);
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.25);
   last = now;
-  acc += dt;
-  while (acc >= STEP) {
-    acc -= STEP;
-    step();
+
+  if (screen === SCREEN_PLAY) {
+    acc += dt;
+    while (acc >= STEP) {
+      stepOnce();
+      acc -= STEP;
+    }
   }
+
   renderer.draw(world, screen);
-  requestAnimationFrame(loop);
+  requestAnimationFrame(frame);
 }
 
-function step() {
-  if (screen === SCREEN_TITLE) {
-    if (input.takeAction(ACTION_CONFIRM)) {
-      world = createWorld(random);
-      screen = SCREEN_PLAY;
-    }
-    return;
-  }
-  if (screen === SCREEN_OVER) {
-    if (input.takeAction(ACTION_CONFIRM)) {
-      world = createWorld(random);
-      screen = SCREEN_PLAY;
-    }
-    return;
-  }
-  if (input.takeAction(ACTION_PAUSE)) {
-    screen = screen === SCREEN_PAUSED ? SCREEN_PLAY : SCREEN_PAUSED;
-    return;
-  }
-  if (screen === SCREEN_PAUSED) return;
+function stepOnce() {
+  const events = world.step(input.state);
+  input.clearActions();
 
-  const events = world.step(STEP, input);
-  if (events & world.EVENT_LOST) {
-    screen = SCREEN_OVER;
-  } else if (events & world.EVENT_LEVEL) {
-    screen = SCREEN_PLAY;
+  if (events & 4) screen = SCREEN_TITLE;
+  if (events & 1) {
+    if (world.lives > 0) world.resetBall();
+    else screen = SCREEN_OVER;
+  }
+  if (input.state.actions & ACTION_PAUSE) screen = screen === SCREEN_PAUSED ? SCREEN_PLAY : SCREEN_PAUSED;
+  if (input.state.actions & ACTION_CONFIRM) {
+    if (screen === SCREEN_TITLE || screen === SCREEN_OVER) {
+      world.reset();
+      screen = SCREEN_PLAY;
+    }
   }
 }
+
+requestAnimationFrame(frame);

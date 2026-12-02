@@ -18,29 +18,31 @@ const types = {
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
 };
 
-createServer((request, response) => {
-  const url = decodeURIComponent(request.url.split('?')[0]);
-  const path = normalize(join(root, url));
-  if (path !== root && !path.startsWith(root + sep)) {
-    response.writeHead(403).end('forbidden');
+const server = createServer((req, res) => {
+  const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+  const rel = normalize(urlPath).replace(/^([/\\])+/, '');
+  const filePath = resolve(join(root, rel));
+  if (filePath !== root && !filePath.startsWith(root + sep)) {
+    res.writeHead(403).end('forbidden');
     return;
   }
   try {
-    const stat = statSync(path);
-    if (!stat.isFile()) {
-      response.writeHead(404).end('not found');
+    const stat = statSync(filePath);
+    if (stat.isDirectory()) {
+      res.writeHead(403).end('forbidden');
       return;
     }
-    response.writeHead(200, {
-      'Content-Type': types[extname(path)] || 'application/octet-stream',
-      'Content-Length': stat.size,
-    });
-    createReadStream(path).pipe(response);
+    res.writeHead(200, { 'content-type': types[extname(filePath)] || 'application/octet-stream' });
+    createReadStream(filePath).pipe(res);
   } catch {
-    response.writeHead(404).end('not found');
+    res.writeHead(404).end('not found');
   }
-}).listen(port, () => {
-  console.log(`serving game/ at http://localhost:${port}/`);
+});
+
+server.listen(port, () => {
+  process.stdout.write(`serving game/ at http://localhost:${port}/\n`);
 });

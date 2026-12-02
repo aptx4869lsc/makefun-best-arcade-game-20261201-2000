@@ -11,73 +11,51 @@ const CONFIRM = new Set(['Space', 'Enter']);
 const PAUSE = new Set(['KeyP', 'Escape']);
 
 /**
- * Creates an input state bound to one canvas.
- * @param {HTMLCanvasElement} canvas
- * @returns {{direction: number, takeAction: (mask: number) => boolean, dispose: () => void}}
+ * Creates an input reader bound to one window.
+ * @param {Window} win
  */
-export function createInput(canvas) {
-  let direction = 0;
-  let queued = 0;
-  const keys = new Set();
+export function createInput(win) {
+  const state = { dir: 0, actions: 0, pointerX: null };
+  const down = new Set();
 
-  const onKeyDown = (event) => {
-    if (event.repeat) return;
-    keys.add(event.code);
-    if (CONFIRM.has(event.code)) queued |= ACTION_CONFIRM;
-    if (PAUSE.has(event.code)) queued |= ACTION_PAUSE;
-    if (LEFT.has(event.code) || RIGHT.has(event.code)) event.preventDefault();
-    refresh();
-  };
-  const onKeyUp = (event) => {
-    keys.delete(event.code);
-    refresh();
-  };
-  const onPointerMove = (event) => {
-    const rect = canvas.getBoundingClientRect();
-    const x = ((event.clientX - rect.left) / rect.width) * FIELD.width;
-    pointerX = Math.max(0, Math.min(FIELD.width, x));
-    usingPointer = true;
-  };
-  const onPointerDown = () => {
-    queued |= ACTION_CONFIRM;
-  };
-
-  let pointerX = FIELD.width / 2;
-  let usingPointer = false;
-
-  function refresh() {
-    direction = 0;
-    if (keys.has('ArrowLeft') || keys.has('KeyA')) direction -= 1;
-    if (keys.has('ArrowRight') || keys.has('KeyD')) direction += 1;
+  function onKeyDown(e) {
+    if (e.repeat) return;
+    if (CONFIRM.has(e.code)) state.actions |= ACTION_CONFIRM;
+    if (PAUSE.has(e.code)) state.actions |= ACTION_PAUSE;
+    if (LEFT.has(e.code)) state.dir = -1;
+    else if (RIGHT.has(e.code)) state.dir = 1;
+    down.add(e.code);
   }
 
-  canvas.addEventListener('keydown', onKeyDown);
-  window.addEventListener('keyup', onKeyUp);
-  canvas.addEventListener('pointermove', onPointerMove);
-  canvas.addEventListener('pointerdown', onPointerDown);
+  function onKeyUp(e) {
+    down.delete(e.code);
+    if (LEFT.has(e.code) && !hasAny(LEFT)) state.dir = state.dir === -1 ? 0 : state.dir;
+    if (RIGHT.has(e.code) && !hasAny(RIGHT)) state.dir = state.dir === 1 ? 0 : state.dir;
+  }
+
+  function hasAny(set) {
+    for (const code of set) if (down.has(code)) return true;
+    return false;
+  }
+
+  function onPointerMove(e) {
+    state.pointerX = e.clientX;
+  }
+
+  win.addEventListener('keydown', onKeyDown);
+  win.addEventListener('keyup', onKeyUp);
+  win.addEventListener('pointermove', onPointerMove);
 
   return {
-    get direction() {
-      return direction;
-    },
-    get pointerX() {
-      return pointerX;
-    },
-    get usingPointer() {
-      return usingPointer;
-    },
-    takeAction(mask) {
-      const taken = (queued & mask) !== 0;
-      queued &= ~mask;
-      return taken;
+    state,
+    /** Clears the one-shot flags after the loop took them. */
+    clearActions() {
+      state.actions = 0;
     },
     dispose() {
-      canvas.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-      canvas.removeEventListener('pointermove', onPointerMove);
-      canvas.removeEventListener('pointerdown', onPointerDown);
+      win.removeEventListener('keydown', onKeyDown);
+      win.removeEventListener('keyup', onKeyUp);
+      win.removeEventListener('pointermove', onPointerMove);
     },
   };
 }
-
-import { FIELD } from './config.js';

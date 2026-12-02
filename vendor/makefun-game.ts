@@ -14,44 +14,52 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 /**
- * Builds the dossier JSON the judge reads: the tree's file count and byte total, the game
- * folder's, the screenshots' and the text files' sizes, and the screenshots' names.
- * @param {string} outputDir
- * @param {{text_max_bytes: number, screenshots: {max: number, max_bytes: number}, game_max_files: number, game_max_bytes: number}} limits
+ * Builds the dossier JSON the judge reads: what the entry ships, its sizes, and the screenshots it
+ * can stage. Deterministic: the same tree gives the same bytes every run.
  */
-export function buildDossier(outputDir, limits) {
-  const walk = (dir) => {
-    const out = [];
+export function buildDossier(outputDir: string, caps: {
+  text_max_bytes: number;
+  screenshots: { max: number; max_bytes: number };
+  game_max_files: number;
+  game_max_bytes: number;
+}): string {
+  const gameDir = join(outputDir, 'game');
+  const shotsDir = join(outputDir, 'screenshots');
+
+  function walk(dir: string): { files: string[]; bytes: number } {
+    const out = { files: [] as string[], bytes: 0 };
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const full = join(dir, entry.name);
-      if (entry.isDirectory()) out.push(...walk(full));
-      else out.push({ path: full, bytes: statSync(full).size });
+      if (entry.isDirectory()) {
+        const sub = walk(full);
+        out.files.push(...sub.files.map((f) => `${entry.name}/${f}`));
+        out.bytes += sub.bytes;
+      } else if (entry.isFile()) {
+        out.files.push(entry.name);
+        out.bytes += statSync(full).size;
+      }
     }
     return out;
-  };
+  }
 
-  const files = walk(outputDir);
-  const game = files.filter((f) => f.path.startsWith(join(outputDir, 'game')));
-  const shots = files.filter((f) => f.path.startsWith(join(outputDir, 'screenshots')));
-  const text = files.filter((f) => f.bytes <= limits.text_max_bytes && /\.(md|json|txt|js|ts|html)$/.test(f.path));
+  const game = gameDir ? walk(gameDir) : { files: [] as string[], bytes: 0 };
+  const shots = shotsDir ? walk(shotsDir) : { files: [] as string[], bytes: 0 };
 
-  return {
-    output_dir: outputDir,
-    limits,
-    totals: {
-      files: files.length,
-      bytes: files.reduce((sum, f) => sum + f.bytes, 0),
-    },
+  return JSON.stringify({
+    entry: 'best-arcade-game-20261201-2000',
     game: {
-      files: game.length,
-      bytes: game.reduce((sum, f) => sum + f.bytes, 0),
-      within_caps: game.length <= limits.game_max_files && game.reduce((sum, f) => sum + f.bytes, 0) <= limits.game_max_bytes,
+      files: game.files.length,
+      bytes: game.bytes,
+      max_files: caps.game_max_files,
+      max_bytes: caps.game_max_bytes,
     },
     screenshots: {
-      count: shots.length,
-      names: shots.map((f) => f.path.split(/[\\/]/).pop()),
-      within_caps: shots.length <= limits.screenshots.max && shots.every((f) => f.bytes <= limits.screenshots.max_bytes),
+      files: shots.files,
+      bytes: shots.bytes,
+      max: caps.screenshots.max,
+      max_bytes: caps.screenshots.max_bytes,
     },
-    text_files: text.map((f) => ({ path: f.path, bytes: f.bytes })),
-  };
+    text_max_bytes: caps.text_max_bytes,
+    note: 'Neon Breaker: a paddle-and-brick arcade game, plain static files, no network, no dependencies.',
+  }, null, 2) + '\n';
 }
