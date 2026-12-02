@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(fileURLToPath(new URL('./game', import.meta.url)));
 const args = process.argv.slice(2);
 const portIndex = args.indexOf('--port');
-const port = Number(portIndex >= 0 ? args[portIndex + 1] : 8080);
+const port = portIndex >= 0 ? Number(args[portIndex + 1]) : 8080;
 
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -22,26 +22,24 @@ const types = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.svg': 'image/svg+xml',
-  '.wasm': 'application/wasm',
+  '.ico': 'image/x-icon',
 };
 
-const server = createServer((request, response) => {
-  const pathname = decodeURIComponent(new URL(request.url || '/', 'http://localhost').pathname);
-  const filePath = normalize(join(root, pathname));
+createServer((req, res) => {
+  const urlPath = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+  const filePath = normalize(join(root, urlPath));
   if (!filePath.startsWith(root + sep) && filePath !== root) {
-    response.writeHead(403).end('forbidden');
+    res.writeHead(403).end('forbidden');
     return;
   }
   try {
-    const stats = statSync(filePath);
-    if (!stats.isFile()) throw new Error('not a file');
-    response.writeHead(200, { 'content-type': types[extname(filePath)] || 'application/octet-stream' });
-    createReadStream(filePath).pipe(response);
+    const stat = statSync(filePath);
+    if (!stat.isFile()) throw new Error('not a file');
+    res.writeHead(200, { 'content-type': types[extname(filePath)] || 'application/octet-stream' });
+    createReadStream(filePath).pipe(res);
   } catch {
-    response.writeHead(404).end('not found');
+    res.writeHead(404).end('not found');
   }
-});
-
-server.listen(port, () => {
-  process.stdout.write(`serving ${root} at http://localhost:${port}\n`);
+}).listen(port, () => {
+  console.log(`serving ${root} at http://localhost:${port}`);
 });

@@ -10,10 +10,5 @@ node serve.ts
 ```
 
 Then open `http://localhost:8080/` in desktop Chrome. Arrow keys or the mouse steer the paddle,
-Space launches and restarts, P pauses.
-
-## Screenshots
-
-`shots.json` lists the scenes behind `screenshots/`: open `game/index.html?shot=start&seed=1`
-for the title, `?shot=play&seed=1` for a mid-game frame and `?shot=end&seed=1` for the game
-over panel. The same seed always stages the same frame.
+Space launches and restarts, P pauses. Screenshots live in `screenshots/` and are staged with
+`?shot=start|play|end&seed=1`.

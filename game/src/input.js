@@ -12,61 +12,49 @@ const PAUSE = new Set(['KeyP', 'Escape']);
 
 /**
  * Creates an input reader bound to one window.
- * @param {{addEventListener: Function, removeEventListener: Function}} target
- * @param {{clientX: number, clientY: number}} pointer
+ * @returns {{steer: () => number, take: () => number, pointerX: (number|null)}}
  */
-export function createInput(target, pointer) {
-  const held = { left: false, right: false };
-  const queued = { actions: 0 };
+export function createInput(target) {
+  const held = new Set();
+  let queued = 0;
   let pointerX = null;
 
-  function onKeyDown(event) {
+  const onKeyDown = (event) => {
     if (event.repeat) return;
-    if (LEFT.has(event.code)) held.left = true;
-    else if (RIGHT.has(event.code)) held.right = true;
-    else if (CONFIRM.has(event.code)) queued.actions |= ACTION_CONFIRM;
-    else if (PAUSE.has(event.code)) queued.actions |= ACTION_PAUSE;
-  }
+    if (LEFT.has(event.code) || RIGHT.has(event.code)) held.add(event.code);
+    if (CONFIRM.has(event.code)) queued |= ACTION_CONFIRM;
+    if (PAUSE.has(event.code)) queued |= ACTION_PAUSE;
+    if (event.code === 'Space' || event.code === 'ArrowLeft' || event.code === 'ArrowRight') {
+      event.preventDefault();
+    }
+  };
 
-  function onKeyUp(event) {
-    if (LEFT.has(event.code)) held.left = false;
-    else if (RIGHT.has(event.code)) held.right = false;
-  }
+  const onKeyUp = (event) => {
+    held.delete(event.code);
+  };
 
-  function onPointerMove(event) {
+  const onPointerMove = (event) => {
     pointerX = event.clientX;
-  }
+  };
 
   target.addEventListener('keydown', onKeyDown);
   target.addEventListener('keyup', onKeyUp);
   target.addEventListener('pointermove', onPointerMove);
 
   return {
-    /** Steer direction this frame: -1 left, 1 right, 0 still. */
-    direction() {
-      if (held.left) return -1;
-      if (held.right) return 1;
-      return 0;
+    steer() {
+      let dir = 0;
+      for (const code of held) {
+        if (LEFT.has(code)) dir -= 1;
+        if (RIGHT.has(code)) dir += 1;
+      }
+      return dir;
     },
-    /** The pointer's last known x in playfield pixels, or null when the mouse never moved. */
-    pointerX() {
-      return pointerX;
-    },
-    /** Takes and clears the queued one-shot actions. */
-    takeActions() {
-      const actions = queued.actions;
-      queued.actions = 0;
+    take() {
+      const actions = queued;
+      queued = 0;
       return actions;
     },
-    /** True when the pointer steers the paddle this frame. */
-    usesPointer() {
-      return pointerX !== null;
-    },
-    /** Clears held state, so a key released while unfocused cannot stick. */
-    release() {
-      held.left = false;
-      held.right = false;
-      pointerX = null;
-    },
+    pointerX: () => pointerX,
   };
 }

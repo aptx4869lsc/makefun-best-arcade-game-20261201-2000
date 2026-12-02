@@ -11,26 +11,44 @@ import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
  */
 export function stageShot(world, renderer, shot, input) {
   if (shot === 'start') {
-    world.screen = SCREEN_TITLE;
-    renderer.draw(world);
+    renderer.draw(world, SCREEN_TITLE);
     return true;
   }
+
   if (shot === 'play' || shot === 'end') {
-    world.start();
-    world.screen = SCREEN_PLAY;
-    for (let i = 0; i < 260; i += 1) {
-      const ball = world.balls[0];
-      const target = ball ? ball.x : FIELD.width / 2;
-      const dir = target > world.paddle.x + 12 ? 1 : target < world.paddle.x - 12 ? -1 : 0;
-      world.step(STEP, dir, null, 0);
-      if (world.screen === SCREEN_OVER) break;
+    const steps = shot === 'play' ? 240 : 900;
+    for (let i = 0; i < steps; i += 1) {
+      const target = nearestBall(world);
+      const steer = target ? Math.sign(target.x - (world.paddle.x + PLAYER.width / 2)) : 0;
+      const events = world.step(steer, null, FIELD.width);
+      if (events & 1) {
+        if (world.lives <= 0) {
+          renderer.draw(world, SCREEN_OVER);
+          return true;
+        }
+        world.loseLife();
+      }
+      if (events & 2) {
+        renderer.draw(world, SCREEN_OVER);
+        return true;
+      }
     }
-    if (shot === 'end' && world.screen !== SCREEN_OVER) {
-      world.lives = 0;
-      world.screen = SCREEN_OVER;
-    }
-    renderer.draw(world);
+    renderer.draw(world, SCREEN_PLAY);
     return true;
   }
+
   return false;
+}
+
+function nearestBall(world) {
+  let best = null;
+  let bestY = -Infinity;
+  for (const ball of world.balls) {
+    if (ball.stuck) continue;
+    if (ball.y > bestY) {
+      bestY = ball.y;
+      best = ball;
+    }
+  }
+  return best;
 }

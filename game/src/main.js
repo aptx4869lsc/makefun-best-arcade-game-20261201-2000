@@ -12,46 +12,67 @@ import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE }
 import { stageShot } from './shots.js';
 
 const canvas = document.getElementById('game');
-const status = document.getElementById('status');
 const renderer = createRenderer(canvas);
-const input = createInput(window, canvas);
-
-const params = new URLSearchParams(location.search);
-const seed = Number(params.get('seed')) || 1;
-const shot = params.get('shot');
+const input = createInput(window);
+const seedParam = new URLSearchParams(location.search).get('seed');
+const shotParam = new URLSearchParams(location.search).get('shot');
+const seed = seedParam ? Number(seedParam) >>> 0 : (Date.now() & 0x7fffffff) || 1;
 const random = createRandom(seed);
-const world = createWorld(random);
+let world = createWorld(random);
+let screen = SCREEN_TITLE;
+let last = performance.now();
+let accumulator = 0;
 
-/** Advances the world by whole fixed steps until the frame's budget is spent. */
-function simulate(now) {
-  let remaining = Math.min(now / 1000, 0.25);
-  while (remaining > 0) {
-    const dir = input.direction();
-    const pointerX = input.usesPointer() ? input.pointerX() : null;
-    const actions = input.takeActions();
-    const events = world.step(STEP, dir, pointerX, actions);
-    if (events & ACTION_PAUSE) world.togglePause();
-    if (world.screen === SCREEN_OVER && (events & ACTION_CONFIRM)) world.start();
-    remaining -= STEP;
+function toTitle() {
+  world = createWorld(random);
+  screen = SCREEN_TITLE;
+}
+
+function startPlay() {
+  if (screen !== SCREEN_PLAY) {
+    world = createWorld(random);
+    screen = SCREEN_PLAY;
   }
 }
 
 function frame(now) {
-  if (shot) {
-    if (stageShot(world, renderer, shot, input)) {
-      status.textContent = 'ready';
-      window.__shotReady = true;
-      return;
-    }
+  const dt = Math.min((now - last) / 1000, 0.25);
+  last = now;
+  const actions = input.take();
+
+  if (shotParam && world && stageShot(world, renderer, shotParam, input)) {
+    window.__shotReady = true;
+    return;
   }
-  simulate(now);
-  renderer.draw(world);
-  status.textContent = `${world.screen} ${world.score} ${world.lives} ${world.level}`;
+
+  if (screen === SCREEN_TITLE) {
+    if (actions & ACTION_CONFIRM) startPlay();
+  } else if (screen === SCREEN_PLAY) {
+    if (actions & ACTION_PAUSE) {
+      screen = SCREEN_PAUSED;
+    } else {
+      accumulator += dt;
+      while (accumulator >= STEP) {
+        accumulator -= STEP;
+        const events = world.step(input.steer(), input.pointerX(), renderer.width);
+        if (events & 1) {
+          if (world.lives <= 0) {
+            screen = SCREEN_OVER;
+          } else {
+            world.loseLife();
+          }
+        }
+        if (events & 2) screen = SCREEN_OVER;
+      }
+    }
+  } else if (screen === SCREEN_PAUSED) {
+    if (actions & ACTION_PAUSE) screen = SCREEN_PLAY;
+  } else if (screen === SCREEN_OVER) {
+    if (actions & ACTION_CONFIRM) toTitle();
+  }
+
+  renderer.draw(world, screen);
   requestAnimationFrame(frame);
 }
 
-if (shot) {
-  stageShot(world, renderer, shot, input);
-} else {
-  requestAnimationFrame(frame);
-}
+requestAnimationFrame(frame);
