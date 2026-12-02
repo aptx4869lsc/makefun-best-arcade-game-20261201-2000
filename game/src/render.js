@@ -11,116 +11,65 @@ export const SCREEN_OVER = 'over';
 /**
  * Creates a renderer bound to one canvas.
  * @param {HTMLCanvasElement} canvas
- * @returns {{draw: (world: object, screen: string) => void}}
  */
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
   let scale = 1;
 
   function resize() {
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.round(FIELD.width * dpr);
-    canvas.height = Math.round(FIELD.height * dpr);
-    canvas.style.width = '100%';
-    canvas.style.height = '100%';
-    scale = dpr;
+    const ratio = Math.min(window.innerWidth / FIELD.width, window.innerHeight / FIELD.height);
+    scale = ratio;
+    canvas.width = Math.round(FIELD.width * ratio);
+    canvas.height = Math.round(FIELD.height * ratio);
   }
-
-  function rect(x, y, w, h, color) {
-    ctx.fillStyle = color;
-    ctx.fillRect(x, y, w, h);
-  }
-
-  function text(str, x, y, color, size, align) {
-    ctx.fillStyle = color;
-    ctx.font = `bold ${size}px ui-monospace, monospace`;
-    ctx.textAlign = align || 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillText(str, x, y);
-  }
-
-  function drawHud(world) {
-    text(`SCORE ${String(world.state.score).padStart(6, '0')}`, 24, 20, PALETTE.hud, 22);
-    text(`WAVE ${world.state.level}`, FIELD.width / 2, 20, PALETTE.hud, 22, 'center');
-    text(`LIVES ${world.state.lives}`, FIELD.width - 24, 20, PALETTE.hud, 22, 'right');
-  }
-
-  function drawPaddle(world) {
-    const p = world.state.paddle;
-    rect(p.x, p.y, PLAYER.width, PLAYER.height, PALETTE.paddle);
-    rect(p.x, p.y + PLAYER.height - 4, PLAYER.width, 4, '#0b1026');
-  }
-
-  function drawBricks(world) {
-    for (const brick of world.state.bricks) {
-      if (!brick.alive) continue;
-      const color = PALETTE.brickRows[Math.min(brick.hp - 1, PALETTE.brickRows.length - 1)];
-      rect(brick.x, brick.y, brick.w, brick.h, color);
-      rect(brick.x, brick.y, brick.w, 4, '#0b1026');
-    }
-  }
-
-  function drawBalls(world) {
-    ctx.fillStyle = PALETTE.ball;
-    for (const ball of world.state.balls) {
-      ctx.beginPath();
-      ctx.arc(ball.x, ball.y, BALL.radius, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  function drawPanel(title, lines) {
-    rect(0, 0, FIELD.width, FIELD.height, PALETTE.panel);
-    rect(FIELD.width / 2 - 260, 200, 520, 260, '#0a0f28');
-    rect(FIELD.width / 2 - 260, 200, 520, 4, PALETTE.panelEdge);
-    text(title, FIELD.width / 2, 240, PALETTE.hud, 34, 'center');
-    lines.forEach((line, i) => {
-      text(line, FIELD.width / 2, 300 + i * 34, PALETTE.hudDim, 20, 'center');
-    });
-  }
+  window.addEventListener('resize', resize);
+  resize();
 
   function draw(world, screen) {
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    rect(0, 0, FIELD.width, FIELD.height, PALETTE.field);
+    ctx.fillStyle = PALETTE.backdrop;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = PALETTE.field;
+    ctx.fillRect(0, 0, FIELD.width, FIELD.height);
 
-    // Faint grid so the playfield reads as a field, not a void.
-    ctx.strokeStyle = PALETTE.grid;
-    ctx.lineWidth = 1;
-    for (let x = 0; x <= FIELD.width; x += 40) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, FIELD.height); ctx.stroke();
-    }
-    for (let y = 0; y <= FIELD.height; y += 40) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(FIELD.width, y); ctx.stroke();
-    }
-
-    if (screen === SCREEN_TITLE) {
-      drawPanel('NEON BREAKER', [
-        'Arrow keys or the mouse steer the paddle',
-        'Space or Enter to start',
-        'Clear every brick to advance a wave',
-      ]);
-      return;
+    for (const brick of world.bricks) {
+      if (!brick.alive) continue;
+      ctx.fillStyle = brick.color;
+      ctx.fillRect(brick.x, brick.y, brick.width, brick.height);
     }
 
-    drawHud(world);
-    drawBricks(world);
-    drawPaddle(world);
-    drawBalls(world);
+    ctx.fillStyle = PLAYER.color;
+    ctx.fillRect(world.player.x, world.player.y, PLAYER.width, PLAYER.height);
 
-    if (screen === SCREEN_PAUSED) {
-      drawPanel('PAUSED', ['P or Esc pauses and resumes']);
+    for (const ball of world.balls) {
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, BALL.radius, 0, Math.PI * 2);
+      ctx.fillStyle = BALL.color;
+      ctx.fill();
     }
-    if (screen === SCREEN_OVER) {
-      drawPanel('GAME OVER', [
-        `Final score ${world.state.score}`,
-        `Wave reached ${world.state.level}`,
-        'Space or Enter to play again',
-      ]);
-    }
+
+    ctx.fillStyle = PALETTE.text;
+    ctx.font = FONT;
+    ctx.textBaseline = 'top';
+    ctx.fillText(`Score ${world.score}`, 24, 24);
+    ctx.fillText(`Lives ${world.lives}`, FIELD.width - 160, 24);
+    ctx.fillText(`Level ${world.level}`, FIELD.width / 2 - 40, 24);
+
+    if (screen === SCREEN_TITLE) drawPanel('NEON BREAKER', 'Press Space to play');
+    if (screen === SCREEN_PAUSED) drawPanel('PAUSED', 'Press P to resume');
+    if (screen === SCREEN_OVER) drawPanel('GAME OVER', `Score ${world.score} - Press Space`);
   }
 
-  resize();
-  window.addEventListener('resize', resize);
+  function drawPanel(title, subtitle) {
+    ctx.fillStyle = 'rgba(5, 6, 15, 0.72)';
+    ctx.fillRect(0, FIELD.height / 2 - 90, FIELD.width, 180);
+    ctx.fillStyle = PALETTE.text;
+    ctx.textAlign = 'center';
+    ctx.fillText(title, FIELD.width / 2, FIELD.height / 2 - 50);
+    ctx.fillStyle = PALETTE.dim;
+    ctx.fillText(subtitle, FIELD.width / 2, FIELD.height / 2 + 10);
+    ctx.textAlign = 'left';
+  }
 
   return { draw };
 }

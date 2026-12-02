@@ -10,46 +10,40 @@ export const PLAYER = {
   width: 96,
   height: 22,
   speed: 620,
-  /** Paddle's left edge when centred on the field. */
-  get centerX() { return FIELD.width / 2; },
+  color: '#39d0ff',
 };
 
-export const BALL = { radius: 9, speed: 520, maxSpeed: 900 };
+export const BALL = {
+  radius: 9,
+  speed: 520,
+  color: '#ffffff',
+};
 
 export const BRICK = {
-  rows: 5,
-  cols: 11,
-  width: 96,
-  height: 30,
+  rows: 6,
+  cols: 12,
+  width: 92,
+  height: 26,
   gap: 8,
   top: 96,
-  /** Hit points per row; the bottom row is the toughest. */
-  toughness: [1, 1, 2, 2, 3],
-};
-
-export const LEVEL = {
-  /** Bricks per row added each level, capped so the wall stays readable. */
-  growth: 1,
-  maxRows: 8,
-  /** Ball speed added per level. */
-  speedBonus: 24,
+  colors: ['#ff3b6b', '#ff8a3b', '#ffd23b', '#5bff7a', '#3bd0ff', '#b46bff'],
 };
 
 export const LIVES = 3;
 
-export const POOL_SIZE = 4;
+export const LEVEL = {
+  startRows: 4,
+  maxRows: BRICK.rows,
+  speedBonus: 40,
+};
 
 export const PALETTE = {
   backdrop: '#05060f',
-  field: '#0b1026',
-  grid: '#141b3d',
-  paddle: '#3df0c8',
-  ball: '#ffffff',
-  brickRows: ['#ff4d6d', '#ff9f45', '#ffd23f', '#7cfc5f', '#4dd0ff'],
-  hud: '#e8ecff',
-  hudDim: '#8b93b8',
-  panel: '#0d1330',
-  panelEdge: '#3df0c8',
+  field: '#0b0d1c',
+  text: '#e8ecff',
+  dim: '#8b93b8',
 };
 
-export const FONT = 'bold 22px ui-monospace, monospace';
+export const FONT = 'bold 22px "Segoe UI", system-ui, sans-serif';
+
+export const POOL_SIZE = 8;

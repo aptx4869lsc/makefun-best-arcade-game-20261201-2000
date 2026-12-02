@@ -11,25 +11,31 @@ import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
  */
 export function stageShot(world, renderer, shot, input) {
   if (shot === 'start') {
-    world.state.screen = SCREEN_TITLE;
+    world.reset();
     renderer.draw(world, SCREEN_TITLE);
     return true;
   }
-
-  world.startPlay();
-  const steps = shot === 'play' ? 240 : 900;
-  for (let i = 0; i < steps; i += 1) {
-    const ball = world.state.balls[0];
-    const steer = { dir: 0, x: 0 };
-    if (ball) {
-      const target = Math.max(0, Math.min(FIELD.width - PLAYER.width, ball.x - PLAYER.width / 2));
-      steer.x = target;
+  if (shot === 'play') {
+    world.reset();
+    for (let i = 0; i < 240; i++) {
+      const ball = world.balls[0];
+      input.direction = Math.sign(ball.x - (world.player.x + PLAYER.width / 2));
+      world.step(input.direction);
     }
-    world.step(STEP, steer);
-    if (world.state.screen === SCREEN_OVER) break;
+    renderer.draw(world, SCREEN_PLAY);
+    return true;
   }
-
-  const screen = world.state.screen === SCREEN_OVER ? SCREEN_OVER : SCREEN_PLAY;
-  renderer.draw(world, screen);
-  return true;
+  if (shot === 'end') {
+    world.reset();
+    world.lives = 1;
+    for (let i = 0; i < 900; i++) {
+      const ball = world.balls[0];
+      input.direction = Math.sign(ball.x - (world.player.x + PLAYER.width / 2));
+      world.step(input.direction);
+      if (world.screen === SCREEN_OVER) break;
+    }
+    renderer.draw(world, SCREEN_OVER);
+    return true;
+  }
+  return false;
 }

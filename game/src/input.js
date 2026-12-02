@@ -12,64 +12,42 @@ const PAUSE = new Set(['KeyP', 'Escape']);
 
 /**
  * Creates an input state bound to one window.
- * @returns {{direction:number, take:() => number}}
+ * @returns {{direction: number, take: () => number, dispose: () => void}}
  */
 export function createInput(target) {
-  const held = new Set();
-  const queued = { flags: 0 };
+  let direction = 0;
+  let queued = 0;
+  const keys = new Set();
 
-  function onKeyDown(event) {
-    if (LEFT.has(event.code) || RIGHT.has(event.code)) {
-      held.add(event.code);
-      event.preventDefault();
-    }
-    if (CONFIRM.has(event.code)) {
-      queued.flags |= ACTION_CONFIRM;
-      event.preventDefault();
-    }
-    if (PAUSE.has(event.code)) {
-      queued.flags |= ACTION_PAUSE;
-      event.preventDefault();
-    }
-  }
+  const onKeyDown = (event) => {
+    if (event.repeat) return;
+    if (event.code === 'Space' || event.code === 'ArrowLeft' || event.code === 'ArrowRight') event.preventDefault();
+    keys.add(event.code);
+    if (CONFIRM.has(event.code)) queued |= ACTION_CONFIRM;
+    if (PAUSE.has(event.code)) queued |= ACTION_PAUSE;
+    recompute();
+  };
 
-  function onKeyUp(event) {
-    held.delete(event.code);
-  }
+  const onKeyUp = (event) => {
+    keys.delete(event.code);
+    recompute();
+  };
 
-  function onPointerMove(event) {
-    const rect = target.canvas.getBoundingClientRect();
-    const x = ((event.clientX - rect.left) / rect.width) * FIELD_W;
-    if (x < 0 || x > FIELD_W) return;
-    pointerX = x;
-    usingPointer = true;
-  }
-
-  let pointerX = 0;
-  let usingPointer = false;
+  const recompute = () => {
+    const left = [...LEFT].some((code) => keys.has(code));
+    const right = [...RIGHT].some((code) => keys.has(code));
+    direction = (right ? 1 : 0) - (left ? 1 : 0);
+  };
 
   target.addEventListener('keydown', onKeyDown);
   target.addEventListener('keyup', onKeyUp);
-  target.addEventListener('pointermove', onPointerMove);
 
   return {
-    get direction() {
-      if (usingPointer) return 0;
-      let dir = 0;
-      if (held.size > 0) {
-        for (const code of held) {
-          if (LEFT.has(code)) dir -= 1;
-          if (RIGHT.has(code)) dir += 1;
-        }
-      }
-      return dir;
-    },
-    get pointerX() { return pointerX; },
-    get usingPointer() { return usingPointer; },
-    take() {
-      const flags = queued.flags;
-      queued.flags = 0;
-      return flags;
+    get direction() { return direction; },
+    take() { const value = queued; queued = 0; return value; },
+    dispose() {
+      target.removeEventListener('keydown', onKeyDown);
+      target.removeEventListener('keyup', onKeyUp);
     },
   };
 }

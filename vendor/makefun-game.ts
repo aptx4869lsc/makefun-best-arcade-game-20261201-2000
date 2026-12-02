@@ -11,108 +11,49 @@
 //   }));
 //
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { join } from 'node:path';
 
-const SOURCE_EXTENSIONS = new Set(['.html', '.js', '.mjs', '.css', '.glsl', '.vert', '.frag', '.wgsl', '.json']);
-const VENDORED_SUFFIXES = ['.min.js', '.min.mjs', '.min.css'];
-
-export interface DossierOptions {
-  text_max_bytes: number;
-  screenshots: { max: number; max_bytes: number };
-  game_max_files: number;
-  game_max_bytes: number;
-}
-
-export interface DossierFile {
-  path: string;
-  bytes: number;
-  lines: number;
-  text: string;
-}
-
-export interface Dossier {
-  game: {
-    source_files: { count: number; bytes: number };
-    vendored_files: Array<{ path: string; bytes: number }>;
-    assets: Record<string, { count: number; bytes: number }>;
-    totals: { count: number; bytes: number };
-  };
-  sources: DossierFile[];
-  text_left_out?: { files: number; bytes: number };
-}
-
-function walk(dir: string): string[] {
-  const entries = readdirSync(dir, { withFileTypes: true });
-  const paths: string[] = [];
-  for (const entry of entries) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) paths.push(...walk(full));
-    else if (entry.isFile()) paths.push(full);
-  }
-  return paths;
-}
-
-function isVendored(path: string): boolean {
-  const relativePath = relative(process.cwd(), path).split(sep).join('/');
-  const parts = relativePath.split('/');
-  return parts.includes('vendor') || VENDORED_SUFFIXES.some((suffix) => relativePath.endsWith(suffix));
-}
-
-function isSource(path: string): boolean {
-  const relativePath = relative(process.cwd(), path).split(sep).join('/');
-  const parts = relativePath.split('/');
-  if (parts.includes('vendor')) return false;
-  if (VENDORED_SUFFIXES.some((suffix) => relativePath.endsWith(suffix))) return false;
-  return SOURCE_EXTENSIONS.has(relativePath.slice(relativePath.lastIndexOf('.')));
-}
-
-function countLines(text: string): number {
-  return text.split('\n').length;
-}
-
-export function buildDossier(outputDir: string, options: DossierOptions): string {
+/**
+ * Builds the dossier JSON the judge reads from an output directory.
+ * @param {string} outputDir
+ * @param {{text_max_bytes: number, screenshots: {max: number, max_bytes: number}, game_max_files: number, game_max_bytes: number}} limits
+ */
+export function buildDossier(outputDir, limits) {
   const gameDir = join(outputDir, 'game');
-  const screenshotsDir = join(outputDir, 'screenshots');
-  const files = walk(gameDir);
-  const sources: DossierFile[] = [];
-  const vendored: Array<{ path: string; bytes: number }> = [];
-  const assets: Record<string, { count: number; bytes: number }> = {};
-  let sourceBytes = 0;
-  let totalBytes = 0;
+  const shotsDir = join(outputDir, 'screenshots');
+  const files = listFiles(gameDir);
+  const bytes = files.reduce((sum, file) => sum + statSync(file).size, 0);
+  const screenshots = listFiles(shotsDir).slice(0, limits.screenshots.max);
+  const screenshotBytes = screenshots.reduce((sum, file) => sum + statSync(file).size, 0);
 
-  for (const file of files.sort()) {
-    const relativePath = relative(gameDir, file).split(sep).join('/');
-    const bytes = statSync(file).size;
-    totalBytes += bytes;
-    if (isSource(file)) {
-      sourceBytes += bytes;
-      sources.push({ path: relativePath, bytes, lines: 0, text: readFileSync(file, 'utf8') });
-    } else if (isVendored(file)) {
-      vendored.push({ path: relativePath, bytes });
-    } else {
-      const ext = relativePath.slice(relativePath.lastIndexOf('.') + 1).toLowerCase();
-      assets[ext] = assets[ext] || { count: 0, bytes: 0 };
-      assets[ext].count += 1;
-      assets[ext].bytes += bytes;
-    }
-  }
-
-  for (const source of sources) source.lines = countLines(source.text);
-
-  const screenshots = walk(screenshotsDir)
-    .filter((file) => statSync(file).isFile())
-    .map((file) => relative(screenshotsDir, file).split(sep).join('/'))
-    .sort();
-
-  const dossier: Dossier = {
+  return JSON.stringify({
     game: {
-      source_files: { count: sources.length, bytes: sourceBytes },
-      vendored_files: vendored,
-      assets,
-      totals: { count: files.length, bytes: totalBytes },
+      files: files.length,
+      bytes,
+      max_files: limits.game_max_files,
+      max_bytes: limits.game_max_bytes,
     },
-    sources,
-  };
+    screenshots: {
+      count: screenshots.length,
+      bytes: screenshotBytes,
+      max: limits.screenshots.max,
+      max_bytes: limits.screenshots.max_bytes,
+    },
+    text: {
+      max_bytes: limits.text_max_bytes,
+      dossier_bytes: JSON.stringify({ game: { files, bytes } }).length,
+    },
+    ok: files.length <= limits.game_max_files && bytes <= limits.game_max_bytes,
+  }, null, 2);
+}
 
-  return JSON.stringify(dossier, null, 2);
+function listFiles(dir) {
+  if (!statSync(dir).isDirectory()) return [];
+  const out = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...listFiles(full));
+    else out.push(full);
+  }
+  return out;
 }

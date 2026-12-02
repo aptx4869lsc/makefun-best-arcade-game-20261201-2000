@@ -11,54 +11,54 @@ import { ACTION_CONFIRM, ACTION_PAUSE, createInput } from './input.js';
 import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 import { stageShot } from './shots.js';
 
-const params = new URLSearchParams(window.location.search);
-const seed = Number(params.get('seed') || 1);
+const params = new URLSearchParams(location.search);
+const seed = Number(params.get('seed') || 1) || 1;
 const shot = params.get('shot');
 
 const canvas = document.getElementById('game');
 const renderer = createRenderer(canvas);
 const input = createInput(window);
-const world = createWorld(createRandom(seed));
+const random = createRandom(seed);
+const world = createWorld(random);
 
-let last = performance.now();
+let screen = SCREEN_TITLE;
 let accumulator = 0;
+let last = performance.now();
 
 function frame(now) {
-  const elapsed = Math.min(0.25, (now - last) / 1000);
+  const dt = Math.min((now - last) / 1000, 0.25);
   last = now;
-  accumulator += elapsed;
 
-  const flags = input.take();
-  if (flags & ACTION_CONFIRM) {
-    if (world.state.screen === SCREEN_TITLE || world.state.screen === SCREEN_OVER) {
-      world.startPlay();
+  if (shot) {
+    if (stageShot(world, renderer, shot, input)) {
+      window.__shotReady = true;
+      return;
+    }
+    requestAnimationFrame(frame);
+    return;
+  }
+
+  const action = input.take();
+  if (action & ACTION_CONFIRM) {
+    if (screen === SCREEN_TITLE || screen === SCREEN_OVER) {
+      world.reset();
+      screen = SCREEN_PLAY;
     }
   }
-  if (flags & ACTION_PAUSE) {
-    if (world.state.screen === SCREEN_PLAY) world.state.screen = SCREEN_PAUSED;
-    else if (world.state.screen === SCREEN_PAUSED) world.state.screen = SCREEN_PLAY;
-  }
+  if (action & ACTION_PAUSE && screen === SCREEN_PLAY) screen = SCREEN_PAUSED;
+  else if (action & ACTION_PAUSE && screen === SCREEN_PAUSED) screen = SCREEN_PLAY;
 
-  if (world.state.screen === SCREEN_PLAY) {
-    accumulator = Math.min(accumulator, STEP * 5);
+  if (screen === SCREEN_PLAY) {
+    accumulator += dt;
     while (accumulator >= STEP) {
-      const steer = input.usingPointer
-        ? { dir: 0, x: input.pointerX - 48 }
-        : { dir: input.direction, x: 0 };
-      world.step(STEP, steer);
       accumulator -= STEP;
+      world.step(input.direction);
+      if (world.screen === SCREEN_OVER) screen = SCREEN_OVER;
     }
-  } else {
-    accumulator = 0;
   }
 
-  renderer.draw(world, world.state.screen);
+  renderer.draw(world, screen);
   requestAnimationFrame(frame);
 }
 
-if (shot) {
-  stageShot(world, renderer, shot, input);
-  window.__shotReady = true;
-} else {
-  requestAnimationFrame(frame);
-}
+requestAnimationFrame(frame);
