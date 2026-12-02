@@ -13,49 +13,57 @@ const PAUSE = new Set(['KeyP', 'Escape']);
 /**
  * Creates an input reader bound to one window.
  * @param {Window} win
+ * @returns {{direction: () => number, take: () => number, dispose: () => void}}
  */
 export function createInput(win) {
-  const state = { dir: 0, actions: 0, pointerX: null };
-  const down = new Set();
+  const held = { left: false, right: false };
+  let queued = 0;
 
-  function onKeyDown(e) {
-    if (e.repeat) return;
-    if (CONFIRM.has(e.code)) state.actions |= ACTION_CONFIRM;
-    if (PAUSE.has(e.code)) state.actions |= ACTION_PAUSE;
-    if (LEFT.has(e.code)) state.dir = -1;
-    else if (RIGHT.has(e.code)) state.dir = 1;
-    down.add(e.code);
-  }
+  const onKeyDown = (event) => {
+    if (LEFT.has(event.code)) held.left = true;
+    if (RIGHT.has(event.code)) held.right = true;
+    if (CONFIRM.has(event.code)) queued |= ACTION_CONFIRM;
+    if (PAUSE.has(event.code)) queued |= ACTION_PAUSE;
+    if (event.code.startsWith('Arrow') || event.code === 'Space') event.preventDefault();
+  };
 
-  function onKeyUp(e) {
-    down.delete(e.code);
-    if (LEFT.has(e.code) && !hasAny(LEFT)) state.dir = state.dir === -1 ? 0 : state.dir;
-    if (RIGHT.has(e.code) && !hasAny(RIGHT)) state.dir = state.dir === 1 ? 0 : state.dir;
-  }
+  const onKeyUp = (event) => {
+    if (LEFT.has(event.code)) held.left = false;
+    if (RIGHT.has(event.code)) held.right = false;
+  };
 
-  function hasAny(set) {
-    for (const code of set) if (down.has(code)) return true;
-    return false;
-  }
-
-  function onPointerMove(e) {
-    state.pointerX = e.clientX;
-  }
+  const onPointer = (event) => {
+    if (event.type === 'pointermove' && event.buttons === 1) {
+      const rect = win.__neonRect;
+      if (rect) {
+        const x = ((event.clientX - rect.left) / rect.width) * 1280;
+        win.__neonPointer = x;
+      }
+    }
+  };
 
   win.addEventListener('keydown', onKeyDown);
   win.addEventListener('keyup', onKeyUp);
-  win.addEventListener('pointermove', onPointerMove);
+  win.addEventListener('pointermove', onPointer);
+  win.addEventListener('pointerdown', onPointer);
 
   return {
-    state,
-    /** Clears the one-shot flags after the loop took them. */
-    clearActions() {
-      state.actions = 0;
+    direction() {
+      return (held.left ? -1 : 0) + (held.right ? 1 : 0);
+    },
+    pointerX() {
+      return win.__neonPointer;
+    },
+    take() {
+      const value = queued;
+      queued = 0;
+      return value;
     },
     dispose() {
       win.removeEventListener('keydown', onKeyDown);
       win.removeEventListener('keyup', onKeyUp);
-      win.removeEventListener('pointermove', onPointerMove);
+      win.removeEventListener('pointermove', onPointer);
+      win.removeEventListener('pointerdown', onPointer);
     },
   };
 }

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(fileURLToPath(new URL('./game', import.meta.url)));
 const args = process.argv.slice(2);
 const portIndex = args.indexOf('--port');
-const port = portIndex >= 0 ? Number(args[portIndex + 1]) : 8080;
+const port = Number(args[portIndex + 1]) || 8080;
 
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -18,31 +18,24 @@ const types = {
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
 };
 
-const server = createServer((req, res) => {
-  const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
-  const rel = normalize(urlPath).replace(/^([/\\])+/, '');
-  const filePath = resolve(join(root, rel));
-  if (filePath !== root && !filePath.startsWith(root + sep)) {
-    res.writeHead(403).end('forbidden');
+createServer((request, response) => {
+  const path = normalize(decodeURIComponent(new URL(request.url, 'http://localhost').pathname));
+  const file = resolve(root, '.' + path);
+  if (file !== root && !file.startsWith(root + sep)) {
+    response.writeHead(403).end();
     return;
   }
   try {
-    const stat = statSync(filePath);
-    if (stat.isDirectory()) {
-      res.writeHead(403).end('forbidden');
+    const info = statSync(file);
+    if (!info.isFile()) {
+      response.writeHead(404).end();
       return;
     }
-    res.writeHead(200, { 'content-type': types[extname(filePath)] || 'application/octet-stream' });
-    createReadStream(filePath).pipe(res);
+    response.writeHead(200, { 'content-type': types[extname(file)] || 'application/octet-stream' });
+    createReadStream(file).pipe(response);
   } catch {
-    res.writeHead(404).end('not found');
+    response.writeHead(404).end();
   }
-});
-
-server.listen(port, () => {
-  process.stdout.write(`serving game/ at http://localhost:${port}/\n`);
-});
+}).listen(port);

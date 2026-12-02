@@ -13,53 +13,50 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-/**
- * Builds the dossier JSON the judge reads: what the entry ships, its sizes, and the screenshots it
- * can stage. Deterministic: the same tree gives the same bytes every run.
- */
-export function buildDossier(outputDir: string, caps: {
+export interface DossierOptions {
   text_max_bytes: number;
   screenshots: { max: number; max_bytes: number };
   game_max_files: number;
   game_max_bytes: number;
-}): string {
-  const gameDir = join(outputDir, 'game');
-  const shotsDir = join(outputDir, 'screenshots');
+}
 
-  function walk(dir: string): { files: string[]; bytes: number } {
-    const out = { files: [] as string[], bytes: 0 };
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        const sub = walk(full);
-        out.files.push(...sub.files.map((f) => `${entry.name}/${f}`));
-        out.bytes += sub.bytes;
-      } else if (entry.isFile()) {
-        out.files.push(entry.name);
-        out.bytes += statSync(full).size;
-      }
-    }
-    return out;
+export interface Dossier {
+  game: { files: number; bytes: number };
+  screenshots: { count: number; bytes: number };
+  texts: { count: number; bytes: number };
+  limits: DossierOptions;
+}
+
+function walk(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walk(full));
+    else out.push(full);
   }
+  return out;
+}
 
-  const game = gameDir ? walk(gameDir) : { files: [] as string[], bytes: 0 };
-  const shots = shotsDir ? walk(shotsDir) : { files: [] as string[], bytes: 0 };
+export function buildDossier(outputDir: string, limits: DossierOptions): string {
+  const gameFiles = walk(join(outputDir, 'game'));
+  const shots = walk(join(outputDir, 'screenshots')).filter((f) => /\.(png|jpe?g)$/i.test(f));
+  const texts = walk(outputDir).filter((f) => /\.(md|txt|json)$/i.test(f) && !f.includes('dossier.json'));
 
-  return JSON.stringify({
-    entry: 'best-arcade-game-20261201-2000',
+  const dossier: Dossier = {
     game: {
-      files: game.files.length,
-      bytes: game.bytes,
-      max_files: caps.game_max_files,
-      max_bytes: caps.game_max_bytes,
+      files: gameFiles.length,
+      bytes: gameFiles.reduce((sum, f) => sum + statSync(f).size, 0),
     },
     screenshots: {
-      files: shots.files,
-      bytes: shots.bytes,
-      max: caps.screenshots.max,
-      max_bytes: caps.screenshots.max_bytes,
+      count: Math.min(shots.length, limits.screenshots.max),
+      bytes: shots.reduce((sum, f) => sum + statSync(f).size, 0),
     },
-    text_max_bytes: caps.text_max_bytes,
-    note: 'Neon Breaker: a paddle-and-brick arcade game, plain static files, no network, no dependencies.',
-  }, null, 2) + '\n';
+    texts: {
+      count: texts.length,
+      bytes: texts.reduce((sum, f) => sum + statSync(f).size, 0),
+    },
+    limits,
+  };
+
+  return JSON.stringify(dossier, null, 2);
 }

@@ -11,57 +11,67 @@ import { ACTION_CONFIRM, ACTION_PAUSE, createInput } from './input.js';
 import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 import { stageShot } from './shots.js';
 
+const params = new URLSearchParams(location.search);
+const seed = Number(params.get('seed') || 1) || 1;
+const shot = params.get('shot');
+
 const canvas = document.getElementById('game');
 const renderer = createRenderer(canvas);
 const input = createInput(window);
-
-const seedParam = new URLSearchParams(location.search).get('seed');
-const seed = seedParam ? Number(seedParam) >>> 0 : 1;
 const random = createRandom(seed);
 const world = createWorld(random);
 
 let screen = SCREEN_TITLE;
-let acc = 0;
 let last = performance.now();
+let accumulator = 0;
 
-const shotParam = new URLSearchParams(location.search).get('shot');
-
-if (shotParam && stageShot(world, renderer, shotParam, input)) {
-  window.__shotReady = true;
-}
-
-function frame(now) {
-  const dt = Math.min((now - last) / 1000, 0.25);
-  last = now;
-
-  if (screen === SCREEN_PLAY) {
-    acc += dt;
-    while (acc >= STEP) {
-      stepOnce();
-      acc -= STEP;
-    }
+function applyInput() {
+  const action = input.take();
+  if (action & ACTION_PAUSE) {
+    if (screen === SCREEN_PLAY) screen = SCREEN_PAUSED;
+    else if (screen === SCREEN_PAUSED) screen = SCREEN_PLAY;
   }
-
-  renderer.draw(world, screen);
-  requestAnimationFrame(frame);
-}
-
-function stepOnce() {
-  const events = world.step(input.state);
-  input.clearActions();
-
-  if (events & 4) screen = SCREEN_TITLE;
-  if (events & 1) {
-    if (world.lives > 0) world.resetBall();
-    else screen = SCREEN_OVER;
-  }
-  if (input.state.actions & ACTION_PAUSE) screen = screen === SCREEN_PAUSED ? SCREEN_PLAY : SCREEN_PAUSED;
-  if (input.state.actions & ACTION_CONFIRM) {
+  if (action & ACTION_CONFIRM) {
     if (screen === SCREEN_TITLE || screen === SCREEN_OVER) {
       world.reset();
       screen = SCREEN_PLAY;
     }
   }
+  if (screen === SCREEN_PLAY) {
+    const pointer = input.pointerX();
+    if (pointer != null) {
+      const target = pointer - world.player.x - world.player.width / 2;
+      world.player.x += Math.max(-world.player.speed * STEP, Math.min(world.player.speed * STEP, target));
+    } else {
+      world.player.x += input.direction() * world.player.speed * STEP;
+    }
+    world.player.x = Math.max(0, Math.min(1280 - world.player.width, world.player.x));
+  }
 }
 
-requestAnimationFrame(frame);
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  accumulator += dt;
+  while (accumulator >= STEP) {
+    if (screen === SCREEN_PLAY) {
+      const events = world.step();
+      if (events & 1) {
+        world.loseLife();
+        if (world.lives <= 0) screen = SCREEN_OVER;
+      }
+      if (events & 2) world.score += 10;
+      if (events & 4) world.level += 1;
+    }
+    accumulator -= STEP;
+  }
+  applyInput();
+  renderer.draw(world, screen);
+  requestAnimationFrame(frame);
+}
+
+if (shot) {
+  window.__shotReady = stageShot(world, renderer, shot, input);
+} else {
+  requestAnimationFrame(frame);
+}

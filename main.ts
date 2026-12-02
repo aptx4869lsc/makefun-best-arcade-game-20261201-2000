@@ -12,17 +12,11 @@ const here = dirname(fileURLToPath(import.meta.url));
 const outputDir = process.env.MAKFUN_OUTPUT_DIR || '/output';
 
 mkdirSync(outputDir, { recursive: true });
+cpSync(resolve(here, 'game'), resolve(outputDir, 'game'), { recursive: true });
+cpSync(resolve(here, 'screenshots'), resolve(outputDir, 'screenshots'), { recursive: true });
 
-// The game itself: every file the browser loads, copied verbatim so the judge can play it.
-cpSync(join(here, 'game'), join(outputDir, 'game'), { recursive: true });
-
-// The screenshot scenes the game can stage (?shot=start|play|end&seed=N), copied for review.
-const shotsDir = join(here, 'screenshots');
-cpSync(shotsDir, join(outputDir, 'screenshots'), { recursive: true });
-
-// The summary the judge reads: what the entry is, how it runs, and the numbers the kit asks for.
 writeFileSync(
-  join(outputDir, 'dossier.json'),
+  resolve(outputDir, 'dossier.json'),
   buildDossier(outputDir, {
     text_max_bytes: 163840,
     screenshots: { max: 4, max_bytes: 262144 },

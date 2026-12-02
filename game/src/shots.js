@@ -14,19 +14,21 @@ export function stageShot(world, renderer, shot, input) {
     renderer.draw(world, SCREEN_TITLE);
     return true;
   }
-
-  world.reset();
-  const steps = shot === 'play' ? 240 : 900;
-  for (let i = 0; i < steps; i++) {
-    const ball = world.balls[0];
-    if (ball) input.state.pointerX = (ball.x / FIELD.width) * window.innerWidth;
-    world.step(input.state);
-    input.clearActions();
-    if (world.lives <= 0) break;
+  if (shot === 'end') {
+    world.lives = 0;
+    renderer.draw(world, SCREEN_OVER);
+    return true;
   }
-
-  const screen = world.lives <= 0 ? SCREEN_OVER : SCREEN_PLAY;
-  renderer.draw(world, screen);
-  renderer.draw(world, screen);
+  world.reset();
+  for (let i = 0; i < 240; i += 1) {
+    const ball = world.balls[0];
+    if (ball) {
+      const target = ball.x - world.player.width / 2;
+      world.player.x += Math.max(-PLAYER.speed * STEP, Math.min(PLAYER.speed * STEP, target - world.player.x));
+      world.player.x = Math.max(0, Math.min(FIELD.width - world.player.width, world.player.x));
+    }
+    world.step();
+  }
+  renderer.draw(world, SCREEN_PLAY);
   return true;
 }
